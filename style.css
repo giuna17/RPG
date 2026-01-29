@@ -342,22 +342,41 @@ h2 {
     cursor: not-allowed;
 }
 
-.task-item.bonus-task {
-    border: 3px solid #ff6b6b;
-    background: linear-gradient(135deg, #fff5f5, #fff0f0);
-    box-shadow: 0 5px 15px rgba(255, 107, 107, 0.3);
+/* УДАЛЕН CSS ДЛЯ ПОСТОЯННОГО БОНУСА - теперь только активированный X2 */
+
+.task-item.x2-active {
+    border: 5px solid #00ff00 !important;
+    background: #00ff00 !important;
+    box-shadow: 0 0 20px #00ff00 !important;
+    transform: scale(1.1) !important;
 }
 
-.task-item.bonus-task .task-points {
-    color: #ff6b6b;
-    font-weight: 800;
-    font-size: 1.1em;
-    text-shadow: 0 1px 2px rgba(255, 107, 107, 0.3);
+.task-item.x2-active::before {
+    content: "🔥 X2 АКТИВЕН 🔥" !important;
+    position: absolute !important;
+    top: -15px !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    background: #ff0000 !important;
+    color: #ffffff !important;
+    padding: 10px !important;
+    font-size: 16px !important;
+    font-weight: bold !important;
+    z-index: 1000 !important;
+    border-radius: 10px !important;
 }
 
-.task-item.bonus-task .task-complete-btn {
-    background: linear-gradient(135deg, #ff6b6b, #ff5252);
-    animation: pulse 2s infinite;
+.task-item.x2-active .task-points {
+    color: #ff0000 !important;
+    font-size: 20px !important;
+    font-weight: bold !important;
+}
+
+.task-item.x2-active .task-complete-btn {
+    background: #ff0000 !important;
+    color: #ffffff !important;
+    font-size: 18px !important;
+    padding: 15px !important;
 }
 
 @keyframes pulse {
@@ -575,11 +594,41 @@ box-shadow: none;
 background: linear-gradient(135deg, #28a745, #20c997);
 box-shadow: 0 4px 15px rgba(40, 167, 69, 0.3);
 animation: pulse 2s infinite;
+border: 3px solid #fff;
+position: relative;
+}
+
+.x2-button.active::before {
+content: '';
+position: absolute;
+top: -3px;
+left: -3px;
+right: -3px;
+bottom: -3px;
+background: linear-gradient(45deg, #ff6b6b, #4ecdc4, #45b7d1, #96ceb4);
+border-radius: 12px;
+z-index: -1;
+animation: glow 2s linear infinite;
+}
+
+.x2-button.active::after {
+content: '✨';
+position: absolute;
+top: -10px;
+right: -10px;
+font-size: 1.2em;
+animation: sparkle 1s ease-in-out infinite;
 }
 
 .x2-icon {
 font-size: 1.2em;
 animation: flicker 1.5s infinite;
+}
+
+.x2-button.active .x2-icon {
+animation: fire 1s ease-in-out infinite;
+color: #ff6b6b;
+text-shadow: 0 0 10px #ff6b6b, 0 0 20px #ff6b6b;
 }
 
 .x2-text {
@@ -591,10 +640,54 @@ font-size: 0.9em;
 50% { opacity: 0.7; }
 }
 
+@keyframes fire {
+0% { transform: scale(1) rotate(-2deg); }
+25% { transform: scale(1.1) rotate(2deg); }
+50% { transform: scale(1.2) rotate(-1deg); }
+75% { transform: scale(1.1) rotate(1deg); }
+100% { transform: scale(1) rotate(-2deg); }
+}
+
+@keyframes fire-glow-red {
+0% { text-shadow: 0 2px 4px rgba(255, 107, 107, 0.3); }
+50% { text-shadow: 0 2px 8px rgba(255, 107, 107, 0.6); }
+100% { text-shadow: 0 2px 4px rgba(255, 107, 107, 0.3); }
+}
+
+@keyframes glow-red {
+0% { box-shadow: 0 5px 15px rgba(255, 107, 107, 0.3); }
+50% { box-shadow: 0 8px 25px rgba(255, 107, 107, 0.6); }
+100% { box-shadow: 0 5px 15px rgba(255, 107, 107, 0.3); }
+}
+
+@keyframes fire-glow {
+0% { text-shadow: 0 2px 4px rgba(40, 167, 69, 0.3); }
+50% { text-shadow: 0 2px 8px rgba(40, 167, 69, 0.6); }
+100% { text-shadow: 0 2px 4px rgba(40, 167, 69, 0.3); }
+}
+
+@keyframes pulse-active {
+0% { transform: scale(1); box-shadow: 0 4px 15px rgba(40, 167, 69, 0.4); }
+50% { transform: scale(1.05); box-shadow: 0 6px 20px rgba(40, 167, 69, 0.6); }
+100% { transform: scale(1); box-shadow: 0 4px 15px rgba(40, 167, 69, 0.4); }
+}
+
 @keyframes pulse {
 0% { transform: scale(1); }
 50% { transform: scale(1.05); }
 100% { transform: scale(1); }
+}
+
+@keyframes glow {
+0% { opacity: 0.5; }
+50% { opacity: 1; }
+100% { opacity: 0.5; }
+}
+
+@keyframes sparkle {
+0% { transform: scale(1) rotate(0deg); opacity: 1; }
+50% { transform: scale(1.2) rotate(180deg); opacity: 0.8; }
+100% { transform: scale(1) rotate(360deg); opacity: 1; }
 }
 
 .random-multiplier-section {

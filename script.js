@@ -11,38 +11,36 @@ let appState = {
 
 // Основные данные приложения с категориями
 const taskCategories = {
+    cleaning: {
+        name: "� დასუფთავება",
+        icon: "fa-broom",
+        tasks: [
+            { id: 1, name: "Wash dishes (min 5)", points: 1 }, // Unlimited
+            { id: 2, name: "Take out trash (min 3 bags)", points: 2 }, // Unlimited
+            { id: 3, name: "Go to shop", points: 2 }, // Unlimited
+            { id: 4, name: "Go to dentist", points: 20 }, // Unlimited
+            { id: 5, name: "Wash floors", points: 5, maxPerWeek: 5 },
+            { id: 6, name: "Sweep floors", points: 3, maxPerWeek: 5 },
+            { id: 7, name: "Dust from shelves", points: 3, maxPerWeek: 5 },
+            { id: 8, name: "Water all plants", points: 5, maxPerWeek: 2 },
+            { id: 9, name: "Clean toilet", points: 5, maxPerWeek: 1 },
+            { id: 10, name: "Clean fridge", points: 4.5, maxPerWeek: 1 },
+            { id: 11, name: "Wash windows (min 5)", points: 3.5, maxPerWeek: 10 },
+            { id: 12, name: "Clean all mirrors", points: 3, maxPerWeek: 3 }
+        ]
+    },
     personal: {
-        name: "🧼 Уход за собой",
+        name: "🧼 პირადი მოვლა",
         icon: "fa-shower",
         tasks: [
-            { id: 11, name: "Take shower", points: 8, maxPerWeek: 3 },
+            { id: 13, name: "Take shower", points: 8, maxPerWeek: 3 },
             { id: 14, name: "Drink 1.5L water", points: 1.5, maxPerDay: 1 },
+            { id: 15, name: "Cook simple dish", points: 1.5, maxPerDay: 3 },
             { id: 16, name: "Pet carry", points: 1.5, maxPerDay: 2 },
             { id: 17, name: "No internet (1 hr)", points: 1, maxPerDay: 10 },
             { id: 18, name: "Brush teeth", points: 1, maxPerDay: 2 },
             { id: 19, name: "Make coffee", points: 0.5, maxPerDay: 3 },
-            { id: 20, name: "Go to hospital", points: 10, maxPerMonth: 1 },
-            { id: 4, name: "Go to dentist", points: 20 } // Без лимита
-        ]
-    },
-    cleaning: {
-        name: "🧹 Уборка по дому",
-        icon: "fa-broom",
-        tasks: [
-            { id: 21, name: "Clean room", points: 5, maxPerDay: 1 },
-            { id: 22, name: "Wash dishes", points: 3, maxPerDay: 3 },
-            { id: 23, name: "Vacuum", points: 4, maxPerWeek: 1 },
-            { id: 24, name: "Take out trash", points: 2, maxPerDay: 1 }
-        ]
-    },
-    kitchen: {
-        name: "🍳 Кухня",
-        icon: "fa-utensils",
-        tasks: [
-            { id: 31, name: "Cook breakfast", points: 3, maxPerDay: 1 },
-            { id: 32, name: "Cook dinner", points: 4, maxPerDay: 1 },
-            { id: 33, name: "Wash kitchen", points: 3, maxPerDay: 1 },
-            { id: 34, name: "Grocery shopping", points: 2, maxPerDay: 1 }
+            { id: 20, name: "Go to hospital", points: 10, maxPer6Months: 1 }
         ]
     }
 };
@@ -67,97 +65,129 @@ const shopItems = [
 
 // --- СИСТЕМА БОНУСОВ X2 ---
 
-// Генерация ежедневного бонуса
+// Генерация ежедневного бонуса - ИСПРАВЛЕННАЯ ВЕРСИЯ
 function generateDailyBonus() {
     const today = new Date().toISOString().split('T')[0];
     
     // Проверяем, есть ли уже бонус на сегодня
     if (appState.dailyBonusDate === today && appState.dailyBonusId) {
         console.log('Бонус на сегодня уже существует:', appState.dailyBonusId);
-        return;
+        
+        // Проверяем, что бонусная задача всё ещё существует и доступна
+        const bonusTask = tasks.find(t => t.id === appState.dailyBonusId);
+        if (bonusTask) {
+            const limitInfo = checkLimits(bonusTask);
+            if (limitInfo.canComplete) {
+                return; // Всё хорошо, бонус корректен
+            }
+        }
+        
+        // Если задача не существует или недоступна - очищаем
+        console.log('❌ Старый бонус недействителен, генерируем новый');
+        appState.dailyBonusId = null;
+        appState.dailyBonusDate = null;
     }
     
     console.log('Генерируем новый бонус на сегодня...');
     
-    // Получаем все задачи кроме безлимитных
-    const availableTasks = tasks.filter(t => t.type !== 'unlimited');
+    // Получаем только существующие задачи с лимитами, которые можно выполнить
+    const availableTasks = tasks.filter(t => {
+        // Исключаем безлимитные задачи
+        if (!t.maxPerDay && !t.maxPerWeek && !t.maxPerMonth && !t.maxPer6Months) {
+            return false;
+        }
+        
+        // Проверяем, что у задачи еще есть лимит
+        const limitInfo = checkLimits(t);
+        return limitInfo.canComplete;
+    });
+    
+    if (availableTasks.length === 0) {
+        console.log('❌ Нет доступных задач для бонуса!');
+        return;
+    }
+    
+    console.log('📋 Доступные задачи для бонуса:');
+    availableTasks.forEach(t => {
+        console.log(`  ${t.name} (ID: ${t.id}, очки: ${t.points})`);
+    });
     
     // Сортируем по очкам (чем меньше очков, тем выше шанс)
     const sortedTasks = [...availableTasks].sort((a, b) => a.points - b.points);
     
-    console.log('Доступные задачи (отсортированные по очкам):');
-    sortedTasks.forEach(t => {
-        console.log(`${t.name}: ${t.points} pts (ID: ${t.id})`);
-    });
-    
     // Кофе (ID: 19) - 50% шанс
     const coffeeTask = tasks.find(t => t.id === 19);
     const random = Math.random();
-    console.log('Случайное число:', random);
+    console.log('🎲 Случайное число:', random);
     
     let selectedTask;
     
-    if (random < 0.5 && coffeeTask) {
+    if (random < 0.5 && coffeeTask && availableTasks.includes(coffeeTask)) {
         // 50% шанс на кофе
         selectedTask = coffeeTask;
-        console.log('Выбрана задача: Make coffee (50% шанс)');
+        console.log('☕ Выбрана задача: Make coffee (50% шанс)');
     } else {
         // 50% на остальные задачи с весом по убыванию очков
         const otherTasks = sortedTasks.filter(t => t.id !== 19);
         
         if (otherTasks.length > 0) {
-            // Создаем веса - чем меньше очков, тем выше вес
-            const weights = otherTasks.map(t => {
-                // Максимальные очки для нормализации
-                const maxPoints = Math.max(...otherTasks.map(task => task.points));
-                // Обратный вес: чем меньше очков, тем выше вес
-                return maxPoints - t.points + 1;
-            });
-            
-            // Выбираем случайную задачу с весами
+            // Чем выше награда, тем меньше шанс (обратный вес)
+            const weights = otherTasks.map(t => 1 / t.points);
             const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+            
             let randomWeight = Math.random() * totalWeight;
+            let cumulativeWeight = 0;
             
             for (let i = 0; i < otherTasks.length; i++) {
-                randomWeight -= weights[i];
-                if (randomWeight <= 0) {
+                cumulativeWeight += weights[i];
+                if (randomWeight <= cumulativeWeight) {
                     selectedTask = otherTasks[i];
                     break;
                 }
             }
             
+            // Если по какой-то причине не выбрали, берем последнюю (с наименьшими очками)
             if (!selectedTask) {
                 selectedTask = otherTasks[otherTasks.length - 1];
             }
             
-            console.log('Выбрана задача из остальных 50%:', selectedTask.name, `(очки: ${selectedTask.points})`);
+            console.log('🎯 Выбрана задача из остальных 50%:', selectedTask.name, `(очки: ${selectedTask.points})`);
         } else {
-            // Запасной вариант
-            selectedTask = coffeeTask || tasks[0];
-            console.log('Выбрана запасная задача:', selectedTask.name);
+            selectedTask = coffeeTask || availableTasks[0];
+            console.log('🔄 Запасной вариант:', selectedTask.name);
         }
     }
     
     // Сохраняем бонус
     appState.dailyBonusId = selectedTask.id;
     appState.dailyBonusDate = today;
-    appState.dailyBonusUses = 0; // Счетчик использований бонуса
-    appState.x2ButtonActive = false; // Кнопка X2 неактивна
+    appState.dailyBonusUses = 0;
+    appState.x2ButtonActive = false;
     
     console.log('🔥 X2 Бонус на сегодня:', selectedTask.name, '(ID:', selectedTask.id, ', очки:', selectedTask.points, ')');
     
     // Сохраняем в Supabase
     saveToSupabase();
+    
+    // Сразу обновляем отображение
+    renderDailyTasks();
 }
 
 // Проверка бонусного статуса задачи
 function getBonusStatus(taskId) {
+    console.log('=== Проверка бонусного статуса для задачи', taskId, '===');
+    console.log('dailyBonusId:', appState.dailyBonusId);
+    console.log('dailyBonusDate:', appState.dailyBonusDate);
+    console.log('x2ButtonActive:', appState.x2ButtonActive);
+    
     if (appState.dailyBonusId !== taskId || !appState.dailyBonusDate) {
+        console.log('Задача не является бонусной или нет даты бонуса');
         return { isBonus: false, remaining: 0, buttonActive: false };
     }
     
     const today = new Date().toISOString().split('T')[0];
     if (appState.dailyBonusDate !== today) {
+        console.log('Бонус устарел, дата:', appState.dailyBonusDate, 'сегодня:', today);
         return { isBonus: false, remaining: 0, buttonActive: false };
     }
     
@@ -183,51 +213,146 @@ function getBonusStatus(taskId) {
     return { isBonus, remaining: remainingBonus, buttonActive };
 }
 
-// Активация кнопки X2
+// Активация кнопки X2 - ТОЛЬКО ПО КНОПКЕ
 function activateX2Button() {
+    console.log('=== НАЧАЛО АКТИВАЦИИ X2 ===');
+    
+    // Если уже активен - выключаем
     if (appState.x2ButtonActive) {
-        deactivateX2Button();
+        console.log('X2 уже активен, выключаем...');
+        appState.x2ButtonActive = false;
+        appState.x2ButtonTaskId = null;
+        renderDailyTasks();
+        updateX2Button();
         return;
     }
     
-    // Проверяем лимит использования кнопки (2 раза в день)
-    const todayStart = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
-    let x2UsesToday = 0;
-    
-    appState.history.forEach(entry => {
-        if (entry.bonus === 'x2') {
-            const entryDate = new Date(entry.date);
-            if (entryDate >= todayStart && entryDate < new Date(todayStart.getTime() + 24 * 60 * 60 * 1000)) {
-                x2UsesToday++;
-            }
-        }
-    });
-    
-    const remainingUses = Math.max(0, 2 - x2UsesToday);
-    
-    if (remainingUses === 0) {
-        // Лимит исчерпан на сегодня
-        showNotification('🔥 X2 лимит исчерпан на сегодня! Возвращайтесь завтра.', 'error');
+    // Проверяем, есть ли бонусная задача на сегодня
+    const today = new Date().toISOString().split('T')[0];
+    if (!appState.dailyBonusId || appState.dailyBonusDate !== today) {
+        console.log('❌ Нет ежедневного бонуса на сегодня!');
+        alert('Сначала сгенерируйте ежедневный бонус!');
         return;
     }
     
+    // Проверяем, что бонусная задача существует
+    const bonusTask = tasks.find(t => t.id === appState.dailyBonusId);
+    if (!bonusTask) {
+        console.log('❌ Бонусная задача не найдена!');
+        alert('Бонусная задача не найдена!');
+        return;
+    }
+    
+    // Проверяем, что задача доступна для выполнения
+    const limitInfo = checkLimits(bonusTask);
+    if (!limitInfo.canComplete) {
+        console.log('❌ Бонусная задача недоступна (лимит исчерпан)!');
+        alert('Бонусная задача недоступна (лимит исчерпан)!');
+        return;
+    }
+    
+    // Активируем X2
     appState.x2ButtonActive = true;
     appState.x2ButtonTaskId = appState.dailyBonusId;
-    appState.x2ButtonUses = 0;
     
-    console.log('🔥 Кнопка X2 активирована для задачи:', appState.dailyBonusId);
+    console.log('✅ X2 активирован для задачи ID:', appState.x2ButtonTaskId);
+    console.log('✅ X2 активирован для задачи:', bonusTask.name);
     
     // Показываем уведомление
-    const task = tasks.find(t => t.id === appState.dailyBonusId);
-    if (task) {
-        showNotification(`🔥 X2 активирован для задачи: ${task.name}! (осталось ${remainingUses} раза)`, 'success');
-    }
+    alert(`🔥 X2 активирован для: ${bonusTask.name}`);
     
     // Обновляем интерфейс
     renderDailyTasks();
     updateX2Button();
-    saveToSupabase();
 }
+
+// Функция для очистки неверного бонуса
+window.fixBonus = function() {
+    console.log('=== ИСПРАВЛЕНИЕ БОНУСА ===');
+    
+    // Если бонус выпал на несуществующую задачу - очищаем его
+    if (appState.dailyBonusId && !tasks.find(t => t.id === appState.dailyBonusId)) {
+        console.log('❌ Неверный бонус ID:', appState.dailyBonusId, '- очищаю...');
+        appState.dailyBonusId = null;
+        appState.dailyBonusDate = null;
+        appState.x2ButtonActive = false;
+        appState.x2ButtonTaskId = null;
+        
+        console.log('✅ Бонус очищен!');
+        renderDailyTasks();
+        updateX2Button();
+    } else {
+        console.log('✅ Бонус корректен');
+    }
+};
+
+// Функция для генерации нового бонуса
+window.generateNewBonus = function() {
+    console.log('=== ГЕНЕРАЦИЯ НОВОГО БОНУСА ===');
+    generateDailyBonus();
+};
+
+// Простая тестовая функция
+window.testSimple = function() {
+    console.log('=== ПРОСТОЙ ТЕСТ ===');
+    console.log('dailyBonusId:', appState.dailyBonusId);
+    console.log('x2ButtonActive:', appState.x2ButtonActive);
+    console.log('x2ButtonTaskId:', appState.x2ButtonTaskId);
+    
+    // Активируем X2 для первой задачи
+    if (tasks.length > 0) {
+        const firstTask = tasks[0];
+        console.log('Активирую X2 для:', firstTask.name);
+        
+        appState.x2ButtonActive = true;
+        appState.x2ButtonTaskId = firstTask.id;
+        
+        renderDailyTasks();
+        
+        console.log('Готово! Теперь X2 должен быть виден на:', firstTask.name);
+    }
+};
+
+// Тестовая функция для проверки CSS
+window.checkCSS = function() {
+    console.log('=== ПРОВЕРКА CSS ===');
+    const allTasks = document.querySelectorAll('.task-item');
+    console.log('Всего задач на странице:', allTasks.length);
+    
+    allTasks.forEach((task, index) => {
+        console.log(`Задача ${index}:`, task.className);
+        console.log('- Имя:', task.querySelector('.task-name')?.textContent);
+        console.log('- ID:', task.querySelector('.task-complete-btn')?.getAttribute('data-task-id'));
+    });
+    
+    const x2Active = document.querySelectorAll('.x2-active');
+    const bonusTask = document.querySelectorAll('.bonus-task');
+    
+    console.log('Найдено .x2-active элементов:', x2Active.length);
+    console.log('Найдено .bonus-task элементов:', bonusTask.length);
+};
+
+// Тестовая функция для проверки X2
+window.testX2 = function() {
+    console.log('=== ТЕСТ X2 ===');
+    console.log('dailyBonusId:', appState.dailyBonusId);
+    console.log('x2ButtonActive:', appState.x2ButtonActive);
+    console.log('x2ButtonTaskId:', appState.x2ButtonTaskId);
+    
+    // Принудительно активируем X2 для первой задачи
+    if (tasks.length > 0) {
+        appState.x2ButtonActive = true;
+        appState.x2ButtonTaskId = tasks[0].id;
+        console.log('Принудительно активирован X2 для задачи:', tasks[0].name, 'ID:', tasks[0].id);
+        
+        // Перерисовываем
+        renderDailyTasks();
+        
+        console.log('После рендера:');
+        console.log('x2ButtonActive:', appState.x2ButtonActive);
+        console.log('x2ButtonTaskId:', appState.x2ButtonTaskId);
+    }
+};
 
 // Деактивация кнопки X2
 function deactivateX2Button() {
@@ -279,6 +404,7 @@ function getExecutionCount(taskId, period) {
     const weekStart = new Date(today);
     weekStart.setDate(today.getDate() - today.getDay() + 1); // Понедельник 00:00
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1); // 1 число месяца 00:00
+    const sixMonthsStart = new Date(now.getFullYear(), now.getMonth() - 5, 1); // 6 месяцев назад 1 числа
     
     let count = 0;
     
@@ -286,6 +412,7 @@ function getExecutionCount(taskId, period) {
     console.log('Сегодня:', today.toISOString());
     console.log('Начало недели:', weekStart.toISOString());
     console.log('Начало месяца:', monthStart.toISOString());
+    console.log('Начало 6 месяцев:', sixMonthsStart.toISOString());
     
     // Считаем из истории (для покупок и старых записей)
     if (appState.history && Array.isArray(appState.history)) {
@@ -298,6 +425,8 @@ function getExecutionCount(taskId, period) {
                 } else if (period === 'weekly' && entryDate >= weekStart) {
                     count++;
                 } else if (period === 'monthly' && entryDate >= monthStart) {
+                    count++;
+                } else if (period === '6months' && entryDate >= sixMonthsStart) {
                     count++;
                 }
             }
@@ -316,6 +445,8 @@ function getExecutionCount(taskId, period) {
         } else if (period === 'weekly' && executionDate >= weekStart) {
             matchesPeriod = true;
         } else if (period === 'monthly' && executionDate >= monthStart) {
+            matchesPeriod = true;
+        } else if (period === '6months' && executionDate >= sixMonthsStart) {
             matchesPeriod = true;
         }
         
@@ -341,7 +472,7 @@ function getExecutionCount(taskId, period) {
 
 // Проверка лимитов для задачи
 function checkLimits(task) {
-    if (!task.maxPerDay && !task.maxPerWeek && !task.maxPerMonth) {
+    if (!task.maxPerDay && !task.maxPerWeek && !task.maxPerMonth && !task.maxPer6Months) {
         return { canComplete: true, remaining: Infinity, period: 'unlimited' };
     }
     
@@ -392,6 +523,20 @@ function checkLimits(task) {
         }
     }
     
+    // Проверяем 6 months лимит
+    if (task.maxPer6Months) {
+        count = getExecutionCount(task.id, '6months');
+        maxCount = task.maxPer6Months;
+        remaining = maxCount - count;
+        period = '6months';
+        
+        console.log('Задача:', task.id, 'Выполнено за 6 месяцев:', count, 'Лимит:', maxCount);
+        
+        if (remaining <= 0) {
+            return { canComplete: false, remaining: 0, period: '6months', currentCount: count, maxCount };
+        }
+    }
+    
     const canComplete = remaining > 0;
     
     return {
@@ -405,10 +550,11 @@ function checkLimits(task) {
 
 // Получение текста о лимите
 function getLimitText(limitInfo) {
-    if (limitInfo.period === 'unlimited') return 'Безлимитно';
-    if (limitInfo.period === 'day') return `Осталось: ${limitInfo.remaining}/${limitInfo.maxCount} сегодня`;
-    if (limitInfo.period === 'week') return `Осталось: ${limitInfo.remaining}/${limitInfo.maxCount} на неделе`;
-    if (limitInfo.period === 'month') return `Осталось: ${limitInfo.remaining}/${limitInfo.maxCount} в месяце`;
+    if (limitInfo.period === 'unlimited') return 'ულიმიტო';
+    if (limitInfo.period === 'day') return `დარჩენილია: ${limitInfo.remaining}/${limitInfo.maxCount} დღეს`;
+    if (limitInfo.period === 'week') return `დარჩენილია: ${limitInfo.remaining}/${limitInfo.maxCount} კვირაში`;
+    if (limitInfo.period === 'month') return `დარჩენილია: ${limitInfo.remaining}/${limitInfo.maxCount} თვეში`;
+    if (limitInfo.period === '6months') return `დარჩენილია: ${limitInfo.remaining}/${limitInfo.maxCount} 6 თვეში`;
     return '';
 }
 
@@ -521,7 +667,7 @@ async function saveToSupabase() {
 
     if (error) {
         console.error('Ошибка сохранения:', error);
-        showNotification('Ошибка сохранения данных', 'error');
+        showNotification('შენახვის შეცდომა', 'error');
     } else {
         console.log('Данные успешно сохранены в Supabase');
         // НЕ вызываем loadFromSupabase после сохранения!
@@ -708,12 +854,12 @@ async function handleTaskComplete(e) {
     await saveToSupabase();
     
     // Показываем уведомление с учетом бонуса
-    let notificationText = `Задача "${task.name}" выполнена! +${totalPoints} pts`;
+    let notificationText = `დავალება "${task.name}" შესრულებულია! +${totalPoints} pts`;
     if (bonusMultiplier === 2) {
-        notificationText = `🔥 Задача "${task.name}" выполнена с X2 бонусом! +${totalPoints} pts`;
+        notificationText = `🔥 დავალება "${task.name}" შესრულებულია X2 ბონუსით! +${totalPoints} pts`;
     }
     
-    console.log('Задача выполнена успешно!');
+    console.log('დავალება წარმატებით შესრულდა!');
     showNotification(notificationText, 'success');
 }
 
@@ -756,16 +902,17 @@ function renderDailyTasks() {
             
             // Проверяем бонусный статус
             const bonusStatus = getBonusStatus(task.id);
-            console.log('Бонусный статус:', bonusStatus);
+            console.log('Бонусный статус для', task.name, ':', bonusStatus);
             
             const completed = isTaskCompleted(task);
             if (completed) {
                 taskDiv.classList.add('completed');
             }
             
-            // Добавляем класс для бонусной задачи
-            if (bonusStatus.isBonus) {
-                taskDiv.classList.add('bonus-task');
+            // Добавляем класс для задачи с активированным X2
+            if (appState.x2ButtonActive && appState.x2ButtonTaskId == task.id) {
+                taskDiv.classList.add('x2-active');
+                console.log('🔥 X2 АКТИВНАЯ ЗАДАЧА:', task.name);
             }
             
             // Определяем состояние кнопки
@@ -781,8 +928,8 @@ function renderDailyTasks() {
             
             // Формируем текст поинтов с учетом бонуса
             let pointsText = task.points + ' pts';
-            if (bonusStatus.buttonActive && bonusStatus.remaining > 0) {
-                pointsText = task.points + ' pts 🔥 X2';
+            if (appState.x2ButtonActive && appState.x2ButtonTaskId === task.id) {
+                pointsText = task.points + ' pts 🔥 X2 АКТИВЕН';
             }
             
             // Формируем текст лимитов
@@ -860,20 +1007,20 @@ function updateX2Button() {
         // Кнопка исчерпана на сегодня
         x2Button.disabled = true;
         x2Button.classList.remove('active');
-        x2Button.innerHTML = '<span class="x2-icon">🔥</span><span class="x2-text">Завтра</span>';
-        x2Button.title = 'X2 лимит исчерпан на сегодня! Возвращайтесь завтра.';
+        x2Button.innerHTML = '<span class="x2-icon">🔥</span><span class="x2-text">ხვალ</span>';
+        x2Button.title = 'X2 ლიმიტი ამოიწურა დღეს! დაბრუნდეთ ხვალ.';
     } else if (appState.x2ButtonActive) {
         // Кнопка активна
         x2Button.disabled = false;
         x2Button.classList.add('active');
-        x2Button.innerHTML = '<span class="x2-icon">🔥</span><span class="x2-text">X2 активен (' + remainingUses + '/2)</span>';
-        x2Button.title = 'X2 бонус активирован! Осталось использований: ' + remainingUses;
+        x2Button.innerHTML = '<span class="x2-icon">🔥</span><span class="x2-text">X2 აქტიურია (' + remainingUses + '/2)</span>';
+        x2Button.title = 'X2 ბონუსი გააქტიურებულია! დარჩენილია გამოყენებები: ' + remainingUses;
     } else {
         // Кнопка неактивна
         x2Button.disabled = false;
         x2Button.classList.remove('active');
-        x2Button.innerHTML = '<span class="x2-icon">🔥</span><span class="x2-text">Активировать X2</span>';
-        x2Button.title = 'Активировать X2 бонус (осталось ' + remainingUses + ' раз на сегодня)';
+        x2Button.innerHTML = '<span class="x2-icon">🔥</span><span class="x2-text">გააქტიურე X2</span>';
+        x2Button.title = 'გააქტიურე X2 ბონუსი (დარჩენილია ' + remainingUses + ' ჯერ დღეს)';
     }
     
     console.log('Кнопка X2 обновлена. Осталось использований:', remainingUses);
@@ -1239,7 +1386,7 @@ async function confirmPurchase() {
     }
     
     console.log('Покупка завершена успешно!');
-    showNotification('Куплено: ' + description + '! -' + item.price + ' pts', 'success');
+    showNotification('შეძენილია: ' + description + '! -' + item.price + ' pts', 'success');
 }
 
 // --- АДМИН-ПАНЕЛЬ ---
@@ -1288,7 +1435,7 @@ function openAdminPanel() {
     // 4. ТОЛЬКО ПОТОМ сохраняем в Supabase
     saveToSupabase();
     
-    showNotification('Баланс изменен на ' + points + ' pts', 'success');
+    showNotification('ბალანსი შეიცვალა ' + points + ' pts', 'success');
 }
 
 // Показ уведомлений
@@ -1323,8 +1470,8 @@ async function initApp() {
     // Загружаем данные
     await loadFromSupabase();
     
-    // Генерируем ежедневный бонус
-    generateDailyBonus();
+    // НЕ генерируем бонус автоматически - только по кнопке!
+    console.log('=== Данные загружены, бонус будет генерироваться по кнопке ===');
     
     // Обработчик выхода
     const logoutBtn = document.getElementById('logoutBtn');

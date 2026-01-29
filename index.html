@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ka">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Трекер Поинтов - Личная Бухгалтерия</title>
+    <title>ქულების ტრეკერი - პირადი ბუღალტერია</title>
     <link rel="stylesheet" href="style.css">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     
@@ -114,17 +114,17 @@
     <div class="container">
         <header>
             <div class="header-content">
-                <h1><i class="fas fa-coins"></i> Трекер Поинтов</h1>
+                <h1><i class="fas fa-coins"></i> ქულების ტრეკერი</h1>
                 <div class="user-section" style="display: none;">
                     <div class="points-display">
-                        <span class="points-label">Баланс:</span>
+                        <span class="points-label">ბალანსი:</span>
                         <span class="points-amount" id="totalPoints">0</span>
                     </div>
                     <div class="user-menu">
                         <span id="userEmail"></span>
-                        <button id="logoutBtn" class="logout-btn"><i class="fas fa-sign-out-alt"></i> Выйти</button>
+                        <button id="logoutBtn" class="logout-btn"><i class="fas fa-sign-out-alt"></i> გასვლა</button>
                         <a href="login.html" id="loginLink">
-                            <button class="login-btn"><i class="fas fa-sign-in-alt"></i> Войти</button>
+                            <button class="login-btn"><i class="fas fa-sign-in-alt"></i> შესვლა</button>
                         </a>
                     </div>
                 </div>
@@ -132,9 +132,9 @@
         </header>
 
         <nav class="tab-navigation">
-            <button class="tab-btn active" data-tab="daily"><i class="fas fa-calendar-day"></i> Сегодня</button>
+            <button class="tab-btn active" data-tab="daily"><i class="fas fa-calendar-day"></i> დღეს</button>
             <button class="tab-btn" data-tab="shop"><i class="fas fa-shopping-cart"></i> Магазин</button>
-            <button class="tab-btn" data-tab="admin"><i class="fas fa-cog"></i> Админ панель</button>
+            <button class="tab-btn" data-tab="admin"><i class="fas fa-cog"></i> ადმინ პანელი</button>
             <button class="tab-btn" data-tab="history"><i class="fas fa-history"></i> История</button>
         </nav>
 
@@ -142,20 +142,17 @@
             <!-- Таб с ежедневным отслеживанием -->
             <div class="tab-content active" id="daily-tab">
                 <div class="daily-header">
-                    <h2>Сегодняшний прогресс</h2>
+                    <h2>დღის პროგრესი</h2>
                     <div class="x2-button-container">
                         <button id="x2Button" class="x2-button" onclick="activateX2Button()">
                             <span class="x2-icon">🔥</span>
-                            <span class="x2-text">Активировать X2</span>
+                            <span class="x2-text">გააქტიურე X2</span>
                         </button>
                     </div>
                 </div>
                 <div class="daily-tasks" id="dailyTasks">
                     <!-- Задачи будут загружены из script.js -->
                 </div>
-                <button id="saveDayBtn" class="save-btn">
-                    <i class="fas fa-save"></i> Сохранить день
-                </button>
             </div>
 
             <!-- Таб с магазином -->
@@ -168,13 +165,13 @@
 
             <!-- Таб с админ панелью -->
             <div class="tab-content" id="admin-tab">
-                <h2>Админ панель</h2>
+                <h2>ადმინ პანელი</h2>
                 <div id="adminContent">
                     <div style="text-align: center; padding: 20px;">
-                        <h3>Управление балансом</h3>
-                        <p>Текущий баланс: <span id="adminBalance">0</span> pts</p>
+                        <h3>ბალანსის მართვა</h3>
+                        <p>მიმდინარე ბალანსი: <span id="adminBalance">0</span> pts</p>
                         <button id="adminBtn" style="padding: 10px 20px; background: #667eea; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 10px;">
-                            <i class="fas fa-cog"></i> Изменить баланс
+                            <i class="fas fa-cog"></i> ბალანსის შეცვლა
                         </button>
                     </div>
                 </div>
@@ -194,7 +191,7 @@
     <div id="confirmModal" class="modal">
         <div class="modal-content">
             <div class="modal-header">
-                <h3>Подтверждение покупки</h3>
+                <h3>შეძენის დადასტურება</h3>
                 <button class="modal-close" onclick="closeConfirmModal()">&times;</button>
             </div>
             <div class="modal-body">
@@ -205,11 +202,11 @@
                         <span id="modalItemPrice">0</span> pts
                     </div>
                 </div>
-                <p class="modal-question">Вы уверены, что хотите купить этот товар?</p>
+                <p class="modal-question">დარწმუნებული ხარ, რომ გსურთ ამ პროდუქტის შეძენა?</p>
             </div>
             <div class="modal-footer">
-                <button class="modal-btn cancel-btn" onclick="closeConfirmModal()">Отмена</button>
-                <button class="modal-btn confirm-btn" onclick="confirmPurchase()">Подтвердить</button>
+                <button class="modal-btn cancel-btn" onclick="closeConfirmModal()">გაუქმება</button>
+                <button class="modal-btn confirm-btn" onclick="confirmPurchase()">დადასტურება</button>
             </div>
         </div>
     </div>
