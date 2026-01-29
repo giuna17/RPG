@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Трекер Поинтов - Личная Бухгалтерия</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-config.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            // Проверяем, загрузился ли конфиг
+            if (!window.authAPI) {
+                console.error("Критическая ошибка: authAPI не найден!");
+                window.location.href = 'login.html';
+                return;
+            }
+            
+            // Prevent infinite redirects
+            if (sessionStorage.getItem('authRedirecting')) {
+                console.log('Index page: Preventing infinite redirect');
+                sessionStorage.removeItem('authRedirecting');
+                return;
+            }
+            
+            // Проверяем аутентификацию
+            window.authAPI.getSession().then(({ success, session }) => {
+                if (success && session) {
+                    console.log("Пользователь авторизован:", session.user.email);
+                    
+                    // Update UI for logged in user
+                    const userEmail = document.getElementById('userEmail');
+                    const logoutBtn = document.getElementById('logoutBtn');
+                    const loginLink = document.getElementById('loginLink');
+                    const userSection = document.querySelector('.user-section');
+                    
+                    if (userEmail) userEmail.textContent = session.user.email || 'Пользователь';
+                    if (logoutBtn) logoutBtn.style.display = 'block';
+                    if (loginLink) loginLink.style.display = 'none';
+                    if (userSection) userSection.style.display = 'flex';
+
+                    // Handle logout
+                    if (logoutBtn) {
+                        logoutBtn.addEventListener('click', async (e) => {
+                            e.preventDefault();
+                            try {
+                                const { success } = await window.authAPI.signOut();
+                                if (success) {
+                                    window.location.href = 'login.html';
+                                }
+                            } catch (error) {
+                                console.error('Logout error:', error);
+                                alert('Ошибка при выходе из системы');
+                            }
+                        });
+                    }
+
+                    // Load user data after successful auth
+                    loadFromSupabase();
+                } else {
+                    window.location.href = 'login.html';
+                }
+            }).catch(err => {
+                console.error("Ошибка проверки сессии:", err);
+                window.location.href = 'login.html';
+            });
+        });
+
+        // Load user data from Supabase
+        async function loadFromSupabase() {
+            try {
+                const { success, session } = await window.authAPI.getSession();
+                if (!success || !session) return;
+                
+                const { data, error } = await window.sb
+                    .from('user_data')
+                    .select('*')
+                    .eq('user_id', session.user.id)
+                    .single();
+
+                if (data) {
+                    // Update global appState with loaded data
+                    if (window.appState) {
+                        window.appState.totalPoints = data.points_balance || 0;
+                        window.appState.history = data.daily_tasks || [];
+                        window.appState.adminMultipliers = data.settings || {};
+                    }
+                    console.log('✅ Данные пользователя загружены из Supabase');
+                } else {
+                    console.log('ℹ️ Новые данные пользователя будут созданы');
+                }
+            } catch (error) {
+                console.error('❌ Ошибка загрузки данных пользователя:', error);
+            }
+        }
+
+        // Save user data to Supabase (call this when data changes)
+        window.saveUserDataToSupabase = async function() {
+            try {
+                const { success, session } = await window.authAPI.getSession();
+                if (success && session && window.appState) {
+                    await window.userAPI.saveUserData(session.user.id, window.appState);
+                }
+            } catch (error) {
+                console.error('❌ Ошибка сохранения данных:', error);
+            }
+        };
+    </script>
+    <script src="script.js" defer></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="header-content">
+                <h1><i class="fas fa-coins"></i> Трекер Поинтов</h1>
+                <div class="user-section" style="display: none;">
+                    <div class="points-display">
+                        <span class="points-label">Баланс:</span>
+                        <span class="points-amount" id="totalPoints">0</span>
+                    </div>
+                    <div class="user-menu">
+                        <span id="userEmail"></span>
+                        <button id="logoutBtn" class="logout-btn"><i class="fas fa-sign-out-alt"></i> Выйти</button>
+                        <a href="login.html" id="loginLink">
+                            <button class="login-btn"><i class="fas fa-sign-in-alt"></i> Войти</button>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <nav class="tab-navigation">
+            <button class="tab-btn active" data-tab="daily"><i class="fas fa-calendar-day"></i> Сегодня</button>
+            <button class="tab-btn" data-tab="shop"><i class="fas fa-shopping-cart"></i> Магазин</button>
+            <button class="tab-btn" data-tab="admin"><i class="fas fa-cog"></i> Админ панель</button>
+            <button class="tab-btn" data-tab="history"><i class="fas fa-history"></i> История</button>
+        </nav>
+
+        <main>
+            <!-- Таб с ежедневным отслеживанием -->
+            <div class="tab-content active" id="daily-tab">
+                <div class="daily-header">
+                    <h2>Сегодняшний прогресс</h2>
+                    <div class="x2-button-container">
+                        <button id="x2Button" class="x2-button" onclick="activateX2Button()">
+                            <span class="x2-icon">🔥</span>
+                            <span class="x2-text">Активировать X2</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="daily-tasks" id="dailyTasks">
+                    <!-- Задачи будут загружены из script.js -->
+                </div>
+                <button id="saveDayBtn" class="save-btn">
+                    <i class="fas fa-save"></i> Сохранить день
+                </button>
+            </div>
+
+            <!-- Таб с магазином -->
+            <div class="tab-content" id="shop-tab">
+                <h2>Магазин поинтов</h2>
+                <div class="shop-grid" id="shopGrid">
+                    <!-- Товары будут загружены из script.js -->
+                </div>
+            </div>
+
+            <!-- Таб с админ панелью -->
+            <div class="tab-content" id="admin-tab">
+                <h2>Админ панель</h2>
+                <div id="adminContent">
+                    <div style="text-align: center; padding: 20px;">
+                        <h3>Управление балансом</h3>
+                        <p>Текущий баланс: <span id="adminBalance">0</span> pts</p>
+                        <button id="adminBtn" style="padding: 10px 20px; background: #667eea; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 10px;">
+                            <i class="fas fa-cog"></i> Изменить баланс
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Таб с историей -->
+            <div class="tab-content" id="history-tab">
+                <h2>История достижений</h2>
+                <div id="historyContent">
+                    <!-- История будет загружена из script.js -->
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Модальное окно подтверждения покупки -->
+    <div id="confirmModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Подтверждение покупки</h3>
+                <button class="modal-close" onclick="closeConfirmModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="modal-item-info">
+                    <h4 id="modalItemName">Название товара</h4>
+                    <p id="modalItemDescription">Описание товара</p>
+                    <div class="modal-price">
+                        <span id="modalItemPrice">0</span> pts
+                    </div>
+                </div>
+                <p class="modal-question">Вы уверены, что хотите купить этот товар?</p>
+            </div>
+            <div class="modal-footer">
+                <button class="modal-btn cancel-btn" onclick="closeConfirmModal()">Отмена</button>
+                <button class="modal-btn confirm-btn" onclick="confirmPurchase()">Подтвердить</button>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

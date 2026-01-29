@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вход - Трекер Поинтов</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #f5f5f5;
+            font-family: Arial, sans-serif;
+        }
+        
+        .login-container {
+            background: white;
+            padding: 2rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            max-width: 400px;
+            text-align: center;
+        }
+        
+        .login-container h2 {
+            margin-bottom: 1.5rem;
+            color: #333;
+        }
+        
+        .form-group {
+            margin-bottom: 1rem;
+            text-align: left;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: bold;
+            color: #555;
+        }
+        
+        .form-group input {
+            width: 100%;
+            padding: 0.75rem;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 1rem;
+        }
+        
+        .btn {
+            display: inline-block;
+            background: #4CAF50;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border: none;
+            border-radius: 4px;
+            font-size: 1rem;
+            cursor: pointer;
+            text-decoration: none;
+            margin-top: 1rem;
+            width: 100%;
+        }
+        
+        .btn:hover {
+            background: #45a049;
+        }
+        
+        .toggle-form {
+            margin-top: 1.5rem;
+            color: #666;
+        }
+        
+        .toggle-form a {
+            color: #4CAF50;
+            text-decoration: none;
+            font-weight: bold;
+        }
+        
+        .toggle-form a:hover {
+            text-decoration: underline;
+        }
+        
+        .error-message {
+            color: #f44336;
+            margin: 1rem 0;
+            padding: 0.75rem;
+            background-color: #ffebee;
+            border-radius: 4px;
+            display: none;
+        }
+        
+        .success-message {
+            color: #4CAF50;
+            margin: 1rem 0;
+            padding: 0.75rem;
+            background-color: #e8f5e9;
+            border-radius: 4px;
+            display: none;
+        }
+
+        .logo {
+            font-size: 2.5rem;
+            color: #4CAF50;
+            margin-bottom: 1rem;
+        }
+
+        .form-footer {
+            margin-top: 2rem;
+            padding-top: 1rem;
+            border-top: 1px solid #eee;
+        }
+
+        .loading {
+            opacity: 0.6;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="login-container">
+        <div class="logo">
+            <i class="fas fa-coins"></i>
+        </div>
+        <h2>Добро пожаловать в Трекер Поинтов</h2>
+        
+        <div id="errorMessage" class="error-message"></div>
+        <div id="successMessage" class="success-message"></div>
+        
+        <!-- Login Form -->
+        <form id="loginForm">
+            <div class="form-group">
+                <label for="loginEmail">Email</label>
+                <input type="email" id="loginEmail" required placeholder="Введите ваш email">
+            </div>
+            
+            <div class="form-group">
+                <label for="loginPassword">Пароль</label>
+                <input type="password" id="loginPassword" required placeholder="Введите пароль">
+            </div>
+            
+            <button type="submit" class="btn">
+                <i class="fas fa-sign-in-alt"></i> Войти
+            </button>
+            
+            <div class="toggle-form">
+                Нет аккаунта? <a href="#" id="showRegister">Зарегистрироваться</a>
+            </div>
+        </form>
+        
+        <!-- Register Form -->
+        <form id="registerForm" style="display: none;">
+            <div class="form-group">
+                <label for="registerEmail">Email</label>
+                <input type="email" id="registerEmail" required placeholder="Введите email">
+            </div>
+            
+            <div class="form-group">
+                <label for="registerPassword">Пароль (минимум 6 символов)</label>
+                <input type="password" id="registerPassword" minlength="6" required placeholder="Придумайте пароль">
+            </div>
+            
+            <button type="submit" class="btn">
+                <i class="fas fa-user-plus"></i> Зарегистрироваться
+            </button>
+            
+            <div class="toggle-form">
+                Уже есть аккаунт? <a href="#" id="showLogin">Войти</a>
+            </div>
+        </form>
+        
+        <div class="form-footer">
+            <p>Трекер Поинтов &copy; 2023</p>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-config.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            // Проверяем, загрузился ли конфиг
+            if (!window.authAPI) {
+                console.error("Критическая ошибка: authAPI не найден!");
+                return;
+            }
+            
+            // Prevent infinite redirects
+            if (sessionStorage.getItem('authRedirecting')) {
+                console.log('Login page: Preventing infinite redirect');
+                sessionStorage.removeItem('authRedirecting');
+                return;
+            }
+            
+            // DOM Elements
+            const loginForm = document.getElementById('loginForm');
+            const registerForm = document.getElementById('registerForm');
+            const showRegister = document.getElementById('showRegister');
+            const showLogin = document.getElementById('showLogin');
+            const errorMessage = document.getElementById('errorMessage');
+            const successMessage = document.getElementById('successMessage');
+
+            // Check if user is already logged in
+            try {
+                console.log('Login page: Checking session...');
+                const { success, session } = await window.authAPI.getSession();
+                if (success && session) {
+                    console.log('Login page: User already logged in, redirecting to index...');
+                    sessionStorage.setItem('authRedirecting', 'true');
+                    window.location.replace('index.html');
+                    return;
+                } else {
+                    console.log('Login page: No active session, showing login form');
+                }
+            } catch (error) {
+                console.error('Login page: Session check error:', error);
+            }
+
+            // Show register form
+            if (showRegister) {
+                showRegister.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    if (loginForm) loginForm.style.display = 'none';
+                    if (registerForm) registerForm.style.display = 'block';
+                    clearMessages();
+                });
+            }
+
+            // Show login form
+            if (showLogin) {
+                showLogin.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    if (registerForm) registerForm.style.display = 'none';
+                    if (loginForm) loginForm.style.display = 'block';
+                    clearMessages();
+                });
+            }
+
+            // Handle login form submission
+            if (loginForm) {
+                loginForm.addEventListener('submit', async function(e) {
+                    e.preventDefault();
+                    clearMessages();
+                    
+                    const email = document.getElementById('loginEmail').value.trim();
+                    const password = document.getElementById('loginPassword').value;
+
+                    // Add loading state
+                    loginForm.classList.add('loading');
+
+                    try {
+                        const { success, data, message } = await window.authAPI.signIn(email, password);
+
+                        if (success) {
+                            showSuccess('Вход выполнен успешно! Перенаправление...');
+                            setTimeout(() => {
+                                window.location.href = 'index.html';
+                            }, 1000);
+                        } else {
+                            // Handle specific error messages
+                            if (message.includes('Invalid login credentials')) {
+                                showError('Неверный email или пароль');
+                            } else if (message.includes('Email not confirmed')) {
+                                showError('Пожалуйста, подтвердите вашу почту');
+                            } else {
+                                showError(message || 'Ошибка входа');
+                            }
+                        }
+                    } catch (error) {
+                        showError('Произошла ошибка. Попробуйте снова.');
+                        console.error('Login error:', error);
+                    } finally {
+                        // Remove loading state
+                        loginForm.classList.remove('loading');
+                    }
+                });
+            }
+
+            // Handle registration form submission
+            if (registerForm) {
+                registerForm.addEventListener('submit', async function(e) {
+                    e.preventDefault();
+                    clearMessages();
+                    
+                    const email = document.getElementById('registerEmail').value.trim();
+                    const password = document.getElementById('registerPassword').value;
+
+                    if (password.length < 6) {
+                        showError('Пароль должен содержать минимум 6 символов');
+                        return;
+                    }
+
+                    // Add loading state
+                    registerForm.classList.add('loading');
+
+                    try {
+                        const { success, data, message } = await window.authAPI.signUp(email, password);
+
+                        if (success) {
+                            showSuccess('Регистрация успешна! Пожалуйста, проверьте вашу почту для подтверждения.');
+                            registerForm.reset();
+                            registerForm.style.display = 'none';
+                            if (loginForm) loginForm.style.display = 'block';
+                        } else {
+                            if (message.includes('User already registered')) {
+                                showError('Пользователь с таким email уже существует');
+                            } else if (message.includes('Password should be')) {
+                                showError('Пароль должен содержать минимум 6 символов');
+                            } else {
+                                showError(message || 'Ошибка при регистрации');
+                            }
+                        }
+                    } catch (error) {
+                        showError('Произошла ошибка. Попробуйте снова.');
+                        console.error('Registration error:', error);
+                    } finally {
+                        // Remove loading state
+                        registerForm.classList.remove('loading');
+                    }
+                });
+            }
+
+            // Helper functions
+            function showError(message) {
+                if (errorMessage) {
+                    errorMessage.textContent = message;
+                    errorMessage.style.display = 'block';
+                    setTimeout(clearMessages, 5000);
+                }
+            }
+
+            function showSuccess(message) {
+                if (successMessage) {
+                    successMessage.textContent = message;
+                    successMessage.style.display = 'block';
+                    setTimeout(clearMessages, 5000);
+                }
+            }
+
+            function clearMessages() {
+                if (errorMessage) errorMessage.style.display = 'none';
+                if (successMessage) successMessage.style.display = 'none';
+            }
+        });
+    </script>
+</body>
+</html>

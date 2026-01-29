@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Трекер Поинтов - Личная Бухгалтерия</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <!-- Include Supabase JS -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-config.js"></script>
+    <script>
+        // Wait for Supabase to be fully loaded
+        document.addEventListener('DOMContentLoaded', async () => {
+            // Check if Supabase is properly initialized
+            if (!window.supabase) {
+                console.error('Supabase not loaded!');
+                return;
+            }
+            try {
+                const { data: { session } } = await supabase.auth.getSession();
+                if (!session) {
+                    window.location.href = 'login.html';
+                    return;
+                }
+
+                // Update UI for logged in user
+                const userEmail = document.getElementById('userEmail');
+                const logoutBtn = document.getElementById('logoutBtn');
+                const loginLink = document.getElementById('loginLink');
+                const userSection = document.querySelector('.user-section');
+                
+                if (userEmail) userEmail.textContent = session.user.email || 'Пользователь';
+                if (logoutBtn) logoutBtn.style.display = 'block';
+                if (loginLink) loginLink.style.display = 'none';
+                if (userSection) userSection.style.display = 'flex';
+
+                // Handle logout
+                if (logoutBtn) {
+                    logoutBtn.addEventListener('click', async (e) => {
+                        e.preventDefault();
+                        try {
+                            const { error } = await supabase.auth.signOut();
+                            if (error) throw error;
+                            window.location.href = 'login.html';
+                        } catch (error) {
+                            console.error('Logout error:', error);
+                            alert('Ошибка при выходе из системы');
+                        }
+                    });
+                }
+            } catch (error) {
+                console.error('Auth check error:', error);
+                window.location.href = 'login.html';
+            }
+        });
+    </script>
+    <script src="script.js" defer></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="header-content">
+                <h1><i class="fas fa-coins"></i> Трекер Поинтов</h1>
+                <div class="user-section" style="display: none;">
+                    <div class="points-display">
+                        <span class="points-label">Баланс поинтов:</span>
+                        <span class="points-amount" id="totalPoints">0</span>
+                    </div>
+                    <div class="user-menu">
+                        <span id="userEmail"></span>
+                        <button id="logoutBtn" class="logout-btn"><i class="fas fa-sign-out-alt"></i> Выйти</button>
+                        <a href="login.html" id="loginLink">
+                            <button class="login-btn"><i class="fas fa-sign-in-alt"></i> Войти</button>
+                        </a>
+                    </div>
+                    <div class="declaration-status">
+                        <span>Декларация подтверждена: </span>
+                        <span id="declarationStatus">Нет</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <nav class="tab-navigation">
+            <button class="tab-btn active" data-tab="daily"><i class="fas fa-calendar-day"></i> Сегодня</button>
+            <button class="tab-btn" data-tab="shop"><i class="fas fa-shopping-cart"></i> Магазин</button>
+            <button class="tab-btn" data-tab="admin"><i class="fas fa-cog"></i> Админ панель</button>
+            <button class="tab-btn" data-tab="history"><i class="fas fa-history"></i> История</button>
+        </nav>
+
+        <main>
+            <!-- Таб с ежедневным отслеживанием -->
+            <div class="tab-content active" id="daily-tab">
+                <h2>Сегодняшний прогресс</h2>
+                <div class="daily-tasks" id="dailyTasks">
+                    <div class="task-item">
+                        <input type="checkbox" id="task1" data-points="10">
+                        <label for="task1">Утренняя зарядка</label>
+                    </div>
+                    <div class="task-item">
+                        <input type="checkbox" id="task2" data-points="15">
+                        <label for="task2">Чтение книги (30 мин)</label>
+                    </div>
+                    <div class="task-item">
+                        <input type="checkbox" id="task3" data-points="20">
+                        <label for="task3">Спортивная тренировка</label>
+                    </div>
+                    <div class="task-item">
+                        <input type="checkbox" id="task4" data-points="25">
+                        <label for="task4">Изучение нового навыка</label>
+                    </div>
+                </div>
+                <div class="daily-summary">
+                    <h3>Итоги за день:</h3>
+                    <div class="summary-item">
+                        <span>Базовые поинты:</span>
+                        <span id="basePoints">0</span>
+                    </div>
+                    <div class="summary-item">
+                        <span>Множитель:</span>
+                        <span id="multiplier">x1</span>
+                    </div>
+                    <div class="summary-item total">
+                        <span>Итого за день:</span>
+                        <span id="dailyTotal">0</span>
+                    </div>
+                    <button class="save-day-btn" id="saveDayBtn">Сохранить день</button>
+                </div>
+            </div>
+
+            <!-- Таб с магазином -->
+            <div class="tab-content" id="shop-tab">
+                <h2>Магазин наград</h2>
+                <div class="shop-grid" id="shopGrid">
+                    <!-- Товары будут добавлены через JavaScript -->
+                </div>
+            </div>
+
+            <!-- Таб с админ панелью -->
+            <div class="tab-content" id="admin-tab">
+                <h2>🛠️ Админ панель</h2>
+                <div class="admin-controls">
+                    <div class="admin-section">
+                        <h4>Добавить множитель к задаче</h4>
+                        <select id="adminTaskSelect">
+                            <option value="">Выберите задачу</option>
+                        </select>
+                        <select id="adminMultiplierSelect">
+                            <option value="1">x1</option>
+                            <option value="2">x2</option>
+                            <option value="3">x3</option>
+                        </select>
+                        <button id="applyAdminMultiplier">Применить</button>
+                    </div>
+                    <div class="admin-section">
+                        <h4>Текущие админские множители</h4>
+                        <div id="currentAdminMultipliers">
+                            <!-- Админские множители будут добавлены через JavaScript -->
+                        </div>
+                    </div>
+                    <div class="admin-section">
+                        <h4>Статистика системы</h4>
+                        <div id="systemStats">
+                            <!-- Статистика будет добавлена через JavaScript -->
+                        </div>
+                    </div>
+                    <div class="admin-section">
+                        <h4>Ожидают подтверждения</h4>
+                        <div id="pendingConfirmations">
+                            <!-- Ожидающие подтверждения декларации -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Таб с историей -->
+            <div class="tab-content" id="history-tab">
+                <h2>История операций</h2>
+                
+                <!-- Переключатели разделов истории -->
+                <div class="history-tabs">
+                    <button class="history-tab-btn active" data-history-tab="tasks">
+                        <i class="fas fa-tasks"></i> Выполнения заданий
+                    </button>
+                    <button class="history-tab-btn" data-history-tab="purchases">
+                        <i class="fas fa-shopping-cart"></i> Покупки
+                    </button>
+                </div>
+
+                <!-- История выполнений заданий -->
+                <div class="history-content active" id="tasks-history">
+                    <div class="history-list" id="tasksHistoryList">
+                        <!-- История выполнений будет добавлена через JavaScript -->
+                    </div>
+                </div>
+
+                <!-- История покупок -->
+                <div class="history-content" id="purchases-history">
+                    <div class="history-list" id="purchasesHistoryList">
+                        <!-- История покупок будет добавлена через JavaScript -->
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Модальное окно для подтверждения покупки -->
+    <div class="modal" id="purchaseModal">
+        <div class="modal-content">
+            <h3>Подтверждение покупки</h3>
+            <p id="purchaseConfirmText"></p>
+            <div class="modal-buttons">
+                <button class="cancel-btn" id="cancelPurchase">Отмена</button>
+                <button class="confirm-btn" id="confirmPurchase">Подтвердить</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Check authentication state on page load
+        document.addEventListener('DOMContentLoaded', async () => {
+            const { success, data: session } = await authAPI.getSession();
+            
+            if (!success || !session) {
+                // Redirect to login if not authenticated
+                window.location.href = 'login.html';
+                return;
+            }
+            
+            // Display user email
+            const userEmail = document.getElementById('userEmail');
+            if (userEmail) {
+                const { user } = await authAPI.getUser();
+                if (user) {
+                    userEmail.textContent = user.email;
+                }
+            }
+            
+            // Handle logout
+            const logoutBtn = document.getElementById('logoutBtn');
+            if (logoutBtn) {
+                logoutBtn.addEventListener('click', async () => {
+                    const { success } = await authAPI.signOut();
+                    if (success) {
+                        window.location.href = 'login.html';
+                    } else {
+                        alert('Ошибка при выходе. Пожалуйста, попробуйте снова.');
+                    }
+                });
+            }
+        });
+    </script>
+    <script src="script.js"></script>
+</body>
+</html>
