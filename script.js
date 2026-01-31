@@ -6,7 +6,14 @@ let appState = {
     adminMultipliers: {},
     currentDate: new Date().toISOString().split('T')[0],
     dailyData: { tasks: {} },
-    purchaseHistory: []
+    purchaseHistory: [],
+    pendingRewards: [],
+    pendingTasks: [],
+    lastSpinAt: null,
+    // RPG-система
+    totalXP: 0,
+    level: 1,
+    achievements: []
 };
 
 // Основные данные приложения с категориями
@@ -45,11 +52,902 @@ const taskCategories = {
     }
 };
 
+const DAILY_SPIN_PRIZES = [
+    { label: '1 pt', points: 1, xp: 0, weight: 22 },
+    { label: '2 pt', points: 2, xp: 0, weight: 16 },
+    { label: '5 pt', points: 5, xp: 0, weight: 10 },
+    { label: '50 pt', points: 50, xp: 0, weight: 1.5 },
+    { label: '100 pt', points: 100, xp: 0, weight: 1.0 },
+    { label: '5 XP', points: 0, xp: 5, weight: 22 },
+    { label: '25 XP', points: 0, xp: 25, weight: 12 },
+    { label: '50 XP', points: 0, xp: 50, weight: 3.5 }
+];
+
+function getTodayIsoDate() {
+    return new Date().toISOString().split('T')[0];
+}
+
+function buildGeorgianCompliments() {
+    const fixed = [
+        'შენ საოცრად გამოიყურები',
+        'ნამდვილი ანგელოზი ხარ',
+        'შენი ღიმილი სამყაროს ანათებს',
+        'შენ ძალიან ძლიერი ხარ',
+        'შენ ძალიან ნიჭიერი ხარ',
+        'შენ გარშემო ყველაფერი უკეთესდება',
+        'შენთან ყოფნა სიხარულია',
+        'შენ უნიკალური ხარ',
+        'შენ განსაკუთრებული ენერგია გაქვს',
+        'შენ იმსახურებ საუკეთესოს',
+        'შენი სითბო გულს ათბობს',
+        'შენ ბუნებრივად ლამაზი ხარ',
+        'შენ საოცრად გონიერად ფიქრობ',
+        'შენ შთამაგონებელი ხარ',
+        'შენთან ყველაფერი შესაძლებელია'
+    ];
+
+    const starts = [
+        'შენ',
+        'ყოველთვის შენ',
+        'ნამდვილად შენ',
+        'უდაოდ შენ'
+    ];
+
+    const adjectives = [
+        'ლამაზი',
+        'საოცარი',
+        'უნიკალური',
+        'განსაკუთრებული',
+        'შთამაგონებელი',
+        'ნიჭიერი',
+        'ძალიან ძლიერი',
+        'კეთილი',
+        'ბრწყინვალე',
+        'მომხიბვლელი',
+        'ფანტასტიკური',
+        'სუპერ',
+        'შეუდარებელი'
+    ];
+
+    const endings = [
+        'ხარ',
+        'ხარ, და ეს იგრძნობა',
+        'ხარ — და ეს მშვენიერია',
+        'ხარ, უბრალოდ ვაუ',
+        'ხარ და ყველას აძლიერებ',
+        'ხარ და სამყაროს უხარია'
+    ];
+
+    const out = fixed.slice();
+    const maxLen = 34;
+
+    for (const s of starts) {
+        for (const a of adjectives) {
+            for (const e of endings) {
+                const candidate = `${s} ${a} ${e}`;
+                if (candidate.length <= maxLen) {
+                    out.push(candidate);
+                }
+                if (out.length >= 520) break;
+            }
+            if (out.length >= 520) break;
+        }
+        if (out.length >= 520) break;
+    }
+
+    // Заполняем до 500 короткими, чтобы не ломать мобильный заголовок
+    let i = 0;
+    while (out.length < 500) {
+        const base = fixed[i % fixed.length];
+        if (base.length <= maxLen) out.push(base);
+        i += 1;
+        if (i > 5000) break;
+    }
+
+    // На всякий случай, если fixed очень длинные
+    while (out.length < 500) {
+        out.push('შენ საუკეთესო ხარ');
+    }
+
+    return out.slice(0, 500);
+}
+
+function pickComplimentForThisLoad(list) {
+    if (!Array.isArray(list) || list.length === 0) return 'შენ საუკეთესო ხარ';
+    const idx = Math.floor(Math.random() * list.length);
+    return list[idx];
+}
+
+function updateHeaderTitle() {
+    const titleEl = document.getElementById('appTitle');
+    if (!titleEl) return;
+
+    const base = '<i class="fas fa-coins"></i> ქულების ტრეკერი';
+    if ((appState.level || 1) < 2) {
+        titleEl.innerHTML = base;
+        return;
+    }
+
+    const compliments = buildGeorgianCompliments();
+    const text = pickComplimentForThisLoad(compliments);
+    titleEl.innerHTML = `<i class="fas fa-coins"></i> ${text}`;
+}
+
+function countApprovedTasksToday() {
+    const today = getTodayIsoDate();
+    if (!Array.isArray(appState.history)) return 0;
+    return appState.history.filter(e =>
+        e &&
+        e.type === 'task' &&
+        (e.adminApproved === true || e.adminApproved === 'true') &&
+        typeof e.date === 'string' &&
+        e.date.startsWith(today)
+    ).length;
+}
+
+function getSpinCooldownMs() {
+    return 24 * 60 * 60 * 1000;
+}
+
+function canSpinNow() {
+    const approvedToday = countApprovedTasksToday();
+    if (approvedToday < 3) {
+        return { ok: false, reason: 'need_tasks', approvedToday };
+    }
+
+    if (!appState.lastSpinAt) {
+        return { ok: true, reason: 'ok', approvedToday };
+    }
+
+    const last = new Date(appState.lastSpinAt);
+    if (isNaN(last.getTime())) {
+        return { ok: true, reason: 'ok', approvedToday };
+    }
+
+    const remaining = getSpinCooldownMs() - (Date.now() - last.getTime());
+    if (remaining > 0) {
+        return { ok: false, reason: 'cooldown', approvedToday, remainingMs: remaining };
+    }
+
+    return { ok: true, reason: 'ok', approvedToday };
+}
+
+function pickWeightedPrize() {
+    const total = DAILY_SPIN_PRIZES.reduce((s, p) => s + (Number(p.weight) || 0), 0);
+    let r = Math.random() * total;
+    for (const p of DAILY_SPIN_PRIZES) {
+        r -= (Number(p.weight) || 0);
+        if (r <= 0) return p;
+    }
+    return DAILY_SPIN_PRIZES[0];
+}
+
+function updateSpinButton() {
+    const btn = document.getElementById('spinButton');
+    if (!btn) return;
+    const status = canSpinNow();
+    btn.disabled = !status.ok;
+    if (!status.ok) {
+        if (status.reason === 'need_tasks') {
+            btn.title = `საჭიროა მინიმუმ 3 დადასტურებული დავალება დღეს (ახლა: ${status.approvedToday})`;
+        } else if (status.reason === 'cooldown') {
+            const mins = Math.ceil((status.remainingMs || 0) / 60000);
+            btn.title = `შემდეგი ცდა: ~${mins} წუთში`;
+        }
+        btn.style.opacity = '0.6';
+        btn.style.cursor = 'not-allowed';
+    } else {
+        btn.title = 'დაატრიალე ბორბალი!';
+        btn.style.opacity = '1';
+        btn.style.cursor = 'pointer';
+    }
+}
+
+function openSpinModal() {
+    if (document.getElementById('spinModal')) return;
+
+    const modal = document.createElement('div');
+    modal.id = 'spinModal';
+    modal.style.position = 'fixed';
+    modal.style.top = '0';
+    modal.style.left = '0';
+    modal.style.width = '100%';
+    modal.style.height = '100%';
+    modal.style.background = 'rgba(0,0,0,0.6)';
+    modal.style.zIndex = '100000';
+    modal.style.display = 'flex';
+    modal.style.alignItems = 'center';
+    modal.style.justifyContent = 'center';
+
+    const box = document.createElement('div');
+    box.style.background = 'white';
+    box.style.borderRadius = '16px';
+    box.style.padding = '18px';
+    box.style.width = '92%';
+    box.style.maxWidth = '420px';
+    box.style.boxShadow = '0 18px 40px rgba(0,0,0,0.35)';
+
+    box.innerHTML = `
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+            <div style="font-weight:900; font-size:18px;">🎡 იღბლიანი ბორბალი</div>
+            <button id="spinCloseBtn" style="border:none; background:transparent; font-size:22px; cursor:pointer;">×</button>
+        </div>
+        <div style="margin-top:12px; display:flex; justify-content:center;">
+            <canvas id="spinCanvas" width="320" height="320" style="border-radius:50%; background:#fff;"></canvas>
+        </div>
+        <div style="margin-top:12px; display:flex; gap:10px;">
+            <button id="spinStartBtn" style="flex:1; padding:12px; border:none; border-radius:12px; background:#ffb300; font-weight:900; cursor:pointer;">SPIN</button>
+        </div>
+        <div id="spinResult" style="margin-top:10px; text-align:center; color:#333; font-weight:700;"></div>
+    `;
+
+    modal.appendChild(box);
+    document.body.appendChild(modal);
+
+    const close = () => {
+        modal.remove();
+    };
+
+    const closeBtn = document.getElementById('spinCloseBtn');
+    if (closeBtn) closeBtn.addEventListener('click', close);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) close();
+    });
+
+    const canvas = document.getElementById('spinCanvas');
+    const ctx = canvas.getContext('2d');
+    const center = canvas.width / 2;
+    const radius = center - 8;
+
+    const drawWheel = (angle = 0) => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const segCount = DAILY_SPIN_PRIZES.length;
+        const segAngle = (Math.PI * 2) / segCount;
+
+        for (let i = 0; i < segCount; i++) {
+            const start = angle + i * segAngle;
+            const end = start + segAngle;
+            ctx.beginPath();
+            ctx.moveTo(center, center);
+            ctx.arc(center, center, radius, start, end);
+            ctx.closePath();
+            ctx.fillStyle = i % 2 === 0 ? '#fff3cd' : '#ffe082';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+            ctx.stroke();
+
+            ctx.save();
+            ctx.translate(center, center);
+            ctx.rotate(start + segAngle / 2);
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#222';
+            ctx.font = 'bold 13px Arial';
+            ctx.fillText(DAILY_SPIN_PRIZES[i].label, radius - 14, 5);
+            ctx.restore();
+        }
+
+        ctx.beginPath();
+        ctx.moveTo(center, 8);
+        ctx.lineTo(center - 12, 32);
+        ctx.lineTo(center + 12, 32);
+        ctx.closePath();
+        ctx.fillStyle = '#ff3b30';
+        ctx.fill();
+    };
+
+    drawWheel(0);
+
+    const startBtn = document.getElementById('spinStartBtn');
+    const resultEl = document.getElementById('spinResult');
+
+    if (startBtn) {
+        startBtn.addEventListener('click', async () => {
+            const status = canSpinNow();
+            if (!status.ok) {
+                if (status.reason === 'need_tasks') {
+                    showNotification('საჭიროა მინიმუმ 3 დავალება დღეს', 'error');
+                } else {
+                    showNotification('ბორბალი ჯერ არ არის ხელმისაწვდომი', 'error');
+                }
+                return;
+            }
+
+            startBtn.disabled = true;
+            if (resultEl) resultEl.textContent = '';
+            playSfx('spin');
+
+            const prize = pickWeightedPrize();
+            const segCount = DAILY_SPIN_PRIZES.length;
+            const segAngle = (Math.PI * 2) / segCount;
+            const idx = DAILY_SPIN_PRIZES.indexOf(prize);
+
+            const spins = 6;
+            const targetCenterAngle = idx * segAngle + segAngle / 2;
+            // Canvas 0 rad points to the right (3 o'clock). Our pointer is at the top (12 o'clock) => -PI/2.
+            // We rotate so that the chosen segment's center aligns with the pointer.
+            const target = (Math.PI * 2) * spins - (Math.PI / 2) - targetCenterAngle;
+
+            const start = performance.now();
+            const duration = 2600;
+            const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+
+            const animate = async (ts) => {
+                const t = Math.min(1, (ts - start) / duration);
+                const eased = easeOutCubic(t);
+                const angle = target * eased;
+                drawWheel(angle);
+                if (t < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    playSfx('win');
+
+                    if (prize.points > 0) {
+                        if (typeof appState.totalPoints !== 'number') {
+                            appState.totalPoints = parseFloat(appState.totalPoints) || 0;
+                        }
+                        appState.totalPoints += prize.points;
+                    }
+
+                    if (prize.xp > 0) {
+                        await addXP(prize.xp, 'daily_spin');
+                    }
+
+                    appState.history.unshift({
+                        description: 'Daily Spin: ' + prize.label,
+                        points: Math.abs(prize.points || 0),
+                        date: new Date().toISOString(),
+                        type: 'admin'
+                    });
+
+                    appState.lastSpinAt = new Date().toISOString();
+                    updatePointsDisplay();
+                    updateSpinButton();
+                    await saveToSupabase();
+
+                    if (resultEl) {
+                        resultEl.textContent = 'შენ მოიგე: ' + prize.label;
+                    }
+
+                    startBtn.disabled = false;
+                }
+            };
+
+            requestAnimationFrame(animate);
+        });
+    }
+}
+
+async function fetchMyPendingTasks() {
+    try {
+        const { data, error } = await window.sb.rpc('get_my_pending_tasks');
+        if (error) {
+            if (!isMissingRpcError(error)) {
+                console.error('Ошибка RPC get_my_pending_tasks:', error);
+            }
+            return [];
+        }
+        return Array.isArray(data) ? data : [];
+    } catch (e) {
+        console.error('Ошибка вызова RPC get_my_pending_tasks:', e);
+        return [];
+    }
+}
+
+async function submitTaskForReview(payload) {
+    try {
+        const { data, error } = await window.sb.rpc('submit_task_for_review', payload);
+        if (error) {
+            if (!isMissingRpcError(error)) {
+                console.error('Ошибка RPC submit_task_for_review:', error);
+            }
+            showNotification('Не удалось отправить на проверку', 'error');
+            return null;
+        }
+        return data;
+    } catch (e) {
+        console.error('Ошибка вызова RPC submit_task_for_review:', e);
+        showNotification('Не удалось отправить на проверку', 'error');
+        return null;
+    }
+}
+
+async function cancelPendingTask(pendingTaskId) {
+    try {
+        const { data, error } = await window.sb.rpc('cancel_pending_task', {
+            pending_task_id_param: pendingTaskId
+        });
+        if (error) {
+            if (!isMissingRpcError(error)) {
+                console.error('Ошибка RPC cancel_pending_task:', error);
+            }
+            showNotification('Не удалось отменить запрос', 'error');
+            return false;
+        }
+        if (data && data.success === false) {
+            showNotification('Не удалось отменить запрос', 'error');
+            return false;
+        }
+        return true;
+    } catch (e) {
+        console.error('Ошибка вызова RPC cancel_pending_task:', e);
+        showNotification('Не удалось отменить запрос', 'error');
+        return false;
+    }
+}
+
+async function refreshMyPendingTasks() {
+    const rows = await fetchMyPendingTasks();
+    appState.pendingTasks = rows;
+    return rows;
+}
+
+async function fetchPendingTasksOverview() {
+    if (!isAdminUser) return [];
+    try {
+        const { data, error } = await window.sb.rpc('get_pending_tasks_overview');
+        if (error) {
+            if (!isMissingRpcError(error)) {
+                console.error('Ошибка RPC get_pending_tasks_overview:', error);
+            }
+            return [];
+        }
+        return Array.isArray(data) ? data : [];
+    } catch (e) {
+        console.error('Ошибка вызова RPC get_pending_tasks_overview:', e);
+        return [];
+    }
+}
+
+async function fetchPendingTasksForUser(targetUserId) {
+    if (!isAdminUser) return [];
+    try {
+        const { data, error } = await window.sb.rpc('get_pending_tasks_for_user', {
+            target_user_id_param: targetUserId
+        });
+        if (error) {
+            if (!isMissingRpcError(error)) {
+                console.error('Ошибка RPC get_pending_tasks_for_user:', error);
+            }
+            return [];
+        }
+        return Array.isArray(data) ? data : [];
+    } catch (e) {
+        console.error('Ошибка вызова RPC get_pending_tasks_for_user:', e);
+        return [];
+    }
+}
+
+async function adminApprovePendingTask(pendingTaskId, comment) {
+    if (!isAdminUser) return false;
+    try {
+        const { data, error } = await window.sb.rpc('admin_approve_task', {
+            pending_task_id_param: pendingTaskId,
+            admin_comment_param: String(comment || '')
+        });
+        if (error) {
+            if (!isMissingRpcError(error)) {
+                console.error('Ошибка RPC admin_approve_task:', error);
+            }
+            showNotification('Не удалось подтвердить', 'error');
+            return false;
+        }
+        if (data && data.success === false) {
+            showNotification('Не удалось подтвердить', 'error');
+            return false;
+        }
+        return true;
+    } catch (e) {
+        console.error('Ошибка вызова RPC admin_approve_task:', e);
+        showNotification('Не удалось подтвердить', 'error');
+        return false;
+    }
+}
+
+async function adminRejectPendingTask(pendingTaskId, comment) {
+    if (!isAdminUser) return false;
+    try {
+        const { data, error } = await window.sb.rpc('admin_reject_task', {
+            pending_task_id_param: pendingTaskId,
+            admin_comment_param: String(comment || '')
+        });
+        if (error) {
+            if (!isMissingRpcError(error)) {
+                console.error('Ошибка RPC admin_reject_task:', error);
+            }
+            showNotification('Не удалось отклонить', 'error');
+            return false;
+        }
+        if (data && data.success === false) {
+            showNotification('Не удалось отклонить', 'error');
+            return false;
+        }
+        return true;
+    } catch (e) {
+        console.error('Ошибка вызова RPC admin_reject_task:', e);
+        showNotification('Не удалось отклонить', 'error');
+        return false;
+    }
+}
+
+function hideAdminUiIfNeeded() {
+    const adminTabBtn = document.querySelector('.tab-btn[data-tab="admin"]');
+    const adminTab = document.getElementById('admin-tab');
+    if (!isAdminUser) {
+        if (adminTabBtn) adminTabBtn.style.display = 'none';
+        if (adminTab) adminTab.style.display = 'none';
+    } else {
+        if (adminTabBtn) adminTabBtn.style.display = '';
+    }
+}
+
+async function grantPendingRewardToUser(targetUserId, points, xp, description) {
+    const { success, session } = await window.authAPI.getSession();
+    if (!success || !session) return false;
+
+    if (session.user.email !== ADMIN_EMAIL) {
+        showNotification('Нет прав админа', 'error');
+        return false;
+    }
+
+    const reward = {
+        id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+        points: Math.round(Number(points) || 0),
+        xp: Math.round(Number(xp) || 0),
+        description: String(description || ''),
+        created_at: new Date().toISOString(),
+        from: ADMIN_EMAIL
+    };
+
+    try {
+        const { data: rpcData, error: rpcError } = await window.sb
+            .rpc('grant_pending_reward', {
+                target_user_id_param: targetUserId,
+                points_param: reward.points,
+                xp_param: reward.xp,
+                description_param: reward.description
+            });
+
+        if (!rpcError) {
+            showNotification('Награда отправлена пользователю', 'success');
+            return true;
+        }
+
+        if (!isMissingRpcError(rpcError)) {
+            console.error('Ошибка RPC grant_pending_reward:', rpcError, rpcData);
+            showNotification('Не удалось отправить награду (RPC)', 'error');
+            return false;
+        }
+    } catch (e) {
+        console.error('Ошибка вызова RPC grant_pending_reward:', e);
+    }
+
+    const { data: existing, error: readError } = await window.sb
+        .from('user_data')
+        .select('settings')
+        .eq('user_id', targetUserId)
+        .single();
+
+    if (readError) {
+        console.error('Ошибка чтения user_data для награды:', readError);
+        showNotification('Не удалось найти пользователя или нет доступа', 'error');
+        return false;
+    }
+
+    const settings = existing?.settings || {};
+    const pendingRewards = Array.isArray(settings.pendingRewards) ? settings.pendingRewards.slice() : [];
+    pendingRewards.push(reward);
+
+    const { error: writeError } = await window.sb
+        .from('user_data')
+        .update({ settings: { ...settings, pendingRewards } })
+        .eq('user_id', targetUserId);
+
+    if (writeError) {
+        console.error('Ошибка выдачи награды (update чужой строки):', writeError);
+        showNotification('Не получилось выдать награду (RLS). Нужна серверная функция/RPC.', 'error');
+        return false;
+    }
+
+    showNotification('Награда отправлена пользователю', 'success');
+    return true;
+}
+
+async function showPendingRewardsIfAny() {
+    if (!appState.pendingRewards || appState.pendingRewards.length === 0) return;
+    showPendingRewardsModal();
+}
+ 
+function showPendingRewardsModal() {
+    if (document.getElementById('pendingRewardModal')) return;
+
+    const reward = appState.pendingRewards[0];
+    if (!reward) return;
+
+    const modal = document.createElement('div');
+    modal.id = 'pendingRewardModal';
+    modal.style.position = 'fixed';
+    modal.style.top = '0';
+    modal.style.left = '0';
+    modal.style.width = '100%';
+    modal.style.height = '100%';
+    modal.style.background = 'rgba(0,0,0,0.6)';
+    modal.style.zIndex = '100000';
+    modal.style.display = 'flex';
+    modal.style.alignItems = 'center';
+    modal.style.justifyContent = 'center';
+
+    const box = document.createElement('div');
+     box.style.background = 'white';
+     box.style.borderRadius = '14px';
+     box.style.padding = '22px';
+     box.style.maxWidth = '420px';
+     box.style.width = '92%';
+     box.style.boxShadow = '0 18px 40px rgba(0,0,0,0.35)';
+
+     box.innerHTML = `
+         <h2 style="margin:0 0 10px 0; color:#764ba2;">🎁 Поздравляю!</h2>
+         <p style="margin:0 0 10px 0; color:#333; font-weight:600;">Вы получили награду:</p>
+         <div style="margin: 10px 0; padding: 12px; background:#f8f9ff; border:1px solid #e6e8ff; border-radius: 12px;">
+             <div style="font-weight:800; color:#222; margin-bottom:6px;">+${reward.points} pts, +${reward.xp} XP</div>
+             <div style="color:#555;">${reward.description || ''}</div>
+         </div>
+         <button id="claimPendingRewardBtn" class="claim-button">Получить</button>
+     `;
+
+     modal.appendChild(box);
+     document.body.appendChild(modal);
+
+     const btn = document.getElementById('claimPendingRewardBtn');
+     if (btn) {
+         btn.addEventListener('click', async () => {
+             btn.disabled = true;
+             await claimNextPendingReward();
+         });
+     }
+ }
+
+ async function claimNextPendingReward() {
+     const reward = appState.pendingRewards && appState.pendingRewards[0];
+     if (!reward) return;
+
+     if (typeof appState.totalPoints !== 'number') {
+         appState.totalPoints = parseFloat(appState.totalPoints) || 0;
+     }
+     appState.totalPoints += Number(reward.points) || 0;
+     updatePointsDisplay();
+
+     const xpAmount = Number(reward.xp) || 0;
+     if (xpAmount > 0) {
+         await addXP(xpAmount, 'admin_reward');
+     } else {
+         await saveToSupabase();
+     }
+
+     appState.history.unshift({
+         description: `Награда от админа: ${reward.description || ''}`,
+         points: Math.abs(Number(reward.points) || 0),
+         date: new Date().toISOString(),
+         type: 'admin'
+     });
+
+     appState.pendingRewards = appState.pendingRewards.slice(1);
+     await saveToSupabase();
+
+     const modal = document.getElementById('pendingRewardModal');
+     if (modal) modal.remove();
+
+     if (appState.pendingRewards.length > 0) {
+         showPendingRewardsModal();
+     }
+ }
+
 // Получаем все задачи в плоском массиве для совместимости
 const tasks = [];
 Object.values(taskCategories).forEach(category => {
     tasks.push(...category.tasks);
 });
+
+ let audioCtx;
+ let xpRpcAvailable = true;
+ let achievementRpcAvailable = true;
+ const ADMIN_EMAIL = 'pep6@list.ru';
+ let isAdminUser = false;
+ let adminUsersOverview = [];
+ let adminPendingOverview = new Map();
+ let adminSelectedUserId = null;
+ let adminPendingPollTimer = null;
+
+ function isMissingRpcError(error) {
+     if (!error) return false;
+     if (error.status === 404) return true;
+     if (error.code === 'PGRST202') return true;
+     if (typeof error.message === 'string' && (error.message.includes('Could not find the function') || error.message.includes('404'))) {
+         return true;
+     }
+     return false;
+ }
+
+function playSfx(type) {
+    try {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+        }
+
+        const now = audioCtx.currentTime;
+
+        const playTone = (freq, startOffset, duration, peak = 0.35, wave = 'triangle') => {
+            const t0 = now + startOffset;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = wave;
+            osc.frequency.setValueAtTime(freq, t0);
+            gain.gain.setValueAtTime(0.0001, t0);
+            gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t0 + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(t0);
+            osc.stop(t0 + duration + 0.02);
+        };
+
+        const playNoiseBurst = (startOffset, duration, peak = 0.28) => {
+            const t0 = now + startOffset;
+            const sampleRate = audioCtx.sampleRate;
+            const buffer = audioCtx.createBuffer(1, Math.floor(sampleRate * duration), sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < data.length; i++) {
+                data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+            }
+
+            const src = audioCtx.createBufferSource();
+            src.buffer = buffer;
+
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'highpass';
+            filter.frequency.setValueAtTime(700, t0);
+
+            const gain = audioCtx.createGain();
+            gain.gain.setValueAtTime(0.0001, t0);
+            gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t0 + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+
+            src.connect(filter);
+            filter.connect(gain);
+            gain.connect(audioCtx.destination);
+            src.start(t0);
+            src.stop(t0 + duration + 0.02);
+        };
+
+        if (type === 'spin') {
+            playTone(220, 0.00, 0.18, 0.16, 'sine');
+            playTone(260, 0.08, 0.18, 0.14, 'sine');
+            playTone(300, 0.16, 0.18, 0.12, 'sine');
+            playNoiseBurst(0.00, 0.08, 0.10);
+        } else if (type === 'win') {
+            playTone(880, 0.00, 0.16, 0.22, 'triangle');
+            playTone(1320, 0.05, 0.14, 0.18, 'triangle');
+            playTone(1760, 0.09, 0.12, 0.14, 'triangle');
+        } else if (type === 'purchase') {
+            playTone(740, 0.00, 0.12, 0.34, 'triangle');
+            playTone(1040, 0.06, 0.12, 0.30, 'triangle');
+            playTone(1320, 0.12, 0.16, 0.28, 'sine');
+        } else if (type === 'task_complete') {
+            playTone(660, 0.00, 0.10, 0.30, 'square');
+            playTone(880, 0.06, 0.10, 0.26, 'square');
+            playTone(990, 0.12, 0.12, 0.22, 'triangle');
+        } else if (type === 'achievement') {
+            playNoiseBurst(0.00, 0.06, 0.22);
+            playTone(523.25, 0.06, 0.18, 0.22, 'triangle');
+            playTone(659.25, 0.06, 0.18, 0.18, 'triangle');
+            playTone(783.99, 0.06, 0.18, 0.14, 'triangle');
+        } else if (type === 'level_up') {
+            playTone(523.25, 0.00, 0.14, 0.28, 'triangle');
+            playTone(659.25, 0.12, 0.16, 0.28, 'triangle');
+            playTone(783.99, 0.26, 0.18, 0.28, 'triangle');
+            playTone(1046.50, 0.42, 0.20, 0.26, 'triangle');
+        } else {
+            playTone(440, 0.00, 0.12, 0.25, 'sine');
+        }
+    } catch (e) {
+        console.log('SFX error:', e);
+    }
+}
+
+function setAdminNewBadge(count) {
+    const adminTabBtn = document.querySelector('.tab-btn[data-tab="admin"]');
+    if (!adminTabBtn) return;
+
+    let badge = adminTabBtn.querySelector('#adminNewBadge');
+    if (!badge) {
+        badge = document.createElement('span');
+        badge.id = 'adminNewBadge';
+        badge.style.marginLeft = '8px';
+        badge.style.padding = '2px 8px';
+        badge.style.borderRadius = '999px';
+        badge.style.fontSize = '12px';
+        badge.style.fontWeight = '800';
+        badge.style.background = '#ff3b30';
+        badge.style.color = 'white';
+        badge.style.display = 'none';
+        adminTabBtn.appendChild(badge);
+    }
+
+    const n = Number(count) || 0;
+    if (n > 0) {
+        badge.textContent = 'NEW ' + n;
+        badge.style.display = 'inline-block';
+    } else {
+        badge.style.display = 'none';
+    }
+}
+
+async function refreshAdminPendingOverview() {
+    if (!isAdminUser) return;
+
+    const rows = await fetchPendingTasksOverview();
+    const map = new Map();
+    let total = 0;
+
+    rows.forEach(r => {
+        const uid = r.user_id;
+        const cnt = Number(r.pending_count) || 0;
+        total += cnt;
+        map.set(String(uid), {
+            pendingCount: cnt,
+            newestCreatedAt: r.newest_created_at
+        });
+    });
+
+    adminPendingOverview = map;
+    setAdminNewBadge(total);
+
+    const activeTab = document.querySelector('.tab-content.active');
+    if (activeTab && activeTab.id === 'admin-tab') {
+        renderAdminPanel();
+    }
+}
+
+async function fetchUsersOverview() {
+    if (!isAdminUser) return [];
+    try {
+        const { data, error } = await window.sb.rpc('get_users_overview');
+        if (error) {
+            if (!isMissingRpcError(error)) {
+                console.error('Ошибка RPC get_users_overview:', error);
+            }
+            return [];
+        }
+        return Array.isArray(data) ? data : [];
+    } catch (e) {
+        console.error('Ошибка вызова RPC get_users_overview:', e);
+        return [];
+    }
+}
+
+async function setUserAlias(targetUserId, alias) {
+    if (!isAdminUser) return false;
+    try {
+        const { error } = await window.sb.rpc('set_user_alias', {
+            target_user_id_param: targetUserId,
+            alias_param: String(alias || '')
+        });
+        if (error) {
+            if (!isMissingRpcError(error)) {
+                console.error('Ошибка RPC set_user_alias:', error);
+            }
+            showNotification('Не удалось сохранить ник (RPC)', 'error');
+            return false;
+        }
+        return true;
+    } catch (e) {
+        console.error('Ошибка вызова RPC set_user_alias:', e);
+        showNotification('Не удалось сохранить ник (RPC)', 'error');
+        return false;
+    }
+}
 
 // ТОВАРЫ МАГАЗИНА С ЛИМИТАМИ
 const shopItems = [
@@ -62,6 +960,558 @@ const shopItems = [
     { id: 'meal', name: 'Get meal', price: 10, limit: '2/day', type: 'daily', max: 2 },
     { id: 'day_off', name: 'Day Off', price: 150, limit: 'unlimited', type: 'none' }
 ];
+
+// --- RPG-СИСТЕМА УРОВНЕЙ И ОПЫТА ---
+
+// Расчет XP для следующего уровня
+function getXPForLevel(targetLevel) {
+    const baseXP = 100;
+    const level = Math.max(1, targetLevel || 1);
+    return baseXP + (level - 1) * 100;
+}
+
+ function normalizeLevelXp() {
+     if (typeof appState.totalXP !== 'number') {
+         appState.totalXP = parseInt(appState.totalXP, 10) || 0;
+     }
+     if (typeof appState.level !== 'number') {
+         appState.level = parseInt(appState.level, 10) || 1;
+     }
+     if (appState.level < 1) appState.level = 1;
+     if (appState.totalXP < 0) appState.totalXP = 0;
+
+     // Если из базы пришел totalXP как накопительный, разложим его по уровням.
+     while (appState.totalXP >= getXPForLevel(appState.level)) {
+         appState.totalXP -= getXPForLevel(appState.level);
+         appState.level += 1;
+     }
+ }
+
+// Получение прогресса текущего уровня
+function getLevelProgress() {
+    const currentLevel = appState.level || 1;
+    const currentXP = appState.totalXP || 0;
+    const nextLevelXP = getXPForLevel(currentLevel);
+    const progressXP = currentXP;
+    const remainingXP = nextLevelXP - currentXP;
+    const progressPercent = (progressXP / nextLevelXP) * 100;
+    
+    return {
+        currentLevel,
+        currentXP,
+        nextLevelXP,
+        progressXP,
+        remainingXP,
+        progressPercent: Math.round(progressPercent * 100) / 100
+    };
+}
+
+// Добавление опыта пользователю
+async function addXP(amount, reason = 'task_completion') {
+    console.log(`🎯 Добавляем ${amount} XP. Причина: ${reason}`);
+    
+    try {
+        if (!xpRpcAvailable) {
+            const oldLevel = appState.level || 1;
+            appState.totalXP = (appState.totalXP || 0) + amount;
+            normalizeLevelXp();
+
+            if (appState.level > oldLevel) {
+                console.log(`🎉 LEVEL UP! С ${oldLevel} на ${appState.level} уровень!`);
+                playSfx('level_up');
+                showLevelUpAnimation(oldLevel, appState.level);
+                checkLevelAchievements(appState.level);
+            }
+            updateXPDisplay();
+            await saveToSupabase();
+            return true;
+        }
+
+        // Вызываем Supabase функцию для добавления XP
+        const { data, error } = await window.sb.rpc('add_user_xp', {
+            user_id_param: (await window.authAPI.getSession()).session.user.id,
+            xp_amount: amount
+        });
+        
+        if (error) {
+            console.error('Ошибка добавления XP:', error);
+
+            // Fallback: если RPC не существует/недоступен, обновляем локально
+            const isMissingRpc = isMissingRpcError(error);
+            if (isMissingRpc) {
+                xpRpcAvailable = false;
+                const oldLevel = appState.level || 1;
+                appState.totalXP = (appState.totalXP || 0) + amount;
+
+                normalizeLevelXp();
+
+                if (appState.level > oldLevel) {
+                    console.log(`🎉 LEVEL UP! С ${oldLevel} на ${appState.level} уровень!`);
+                    playSfx('level_up');
+                    showLevelUpAnimation(oldLevel, appState.level);
+                    checkLevelAchievements(appState.level);
+                }
+
+                updateXPDisplay();
+                await saveToSupabase();
+                return true;
+            }
+
+            return false;
+        }
+        
+        console.log('Результат добавления XP:', data);
+        
+        // Обновляем локальное состояние
+        appState.totalXP = data.total_xp;
+        appState.level = data.new_level;
+        normalizeLevelXp();
+        
+        // Проверяем level up
+        if (data.level_up) {
+            console.log(`🎉 LEVEL UP! С ${data.old_level} на ${data.new_level} уровень!`);
+            playSfx('level_up');
+            showLevelUpAnimation(data.old_level, data.new_level);
+            checkLevelAchievements(data.new_level);
+        }
+        
+        // Обновляем UI
+        updateXPDisplay();
+        saveToSupabase();
+        
+        return true;
+    } catch (error) {
+        console.error('Ошибка при добавлении XP:', error);
+        return false;
+    }
+}
+
+// Добавление достижения
+async function addAchievement(achievementId, achievementName, achievementDescription, achievementIcon) {
+    console.log(`🏆 Добавляем достижение: ${achievementName}`);
+    
+    try {
+        if (!achievementRpcAvailable) {
+            const alreadyEarned = (appState.achievements || []).some(a => (a.achievement_id || a.id) === achievementId);
+            if (alreadyEarned) {
+                console.log('Достижение уже получено (local):', achievementId);
+                return false;
+            }
+
+            const localAchievement = {
+                achievement_id: achievementId,
+                name: achievementName,
+                description: achievementDescription,
+                icon: achievementIcon,
+                unlocked_at: Math.floor(Date.now() / 1000)
+            };
+
+            if (!appState.achievements) appState.achievements = [];
+            appState.achievements.push(localAchievement);
+            playSfx('achievement');
+            showAchievementNotification(localAchievement);
+            updateAchievementsDisplay();
+            await saveToSupabase();
+            return true;
+        }
+
+        const { data, error } = await window.sb.rpc('add_achievement', {
+            user_id_param: (await window.authAPI.getSession()).session.user.id,
+            achievement_id: achievementId,
+            achievement_name: achievementName,
+            achievement_description: achievementDescription,
+            achievement_icon: achievementIcon
+        });
+        
+        if (error) {
+            if (error.message.includes('already exists')) {
+                console.log('Достижение уже получено:', achievementId);
+                return false;
+            }
+            console.error('Ошибка добавления достижения:', error);
+
+            // Fallback: если RPC не существует/недоступен, сохраняем локально
+            const isMissingRpc = isMissingRpcError(error);
+            if (isMissingRpc) {
+                achievementRpcAvailable = false;
+                const alreadyEarned = (appState.achievements || []).some(a => (a.achievement_id || a.id) === achievementId);
+                if (alreadyEarned) {
+                    console.log('Достижение уже получено (local):', achievementId);
+                    return false;
+                }
+
+                const localAchievement = {
+                    achievement_id: achievementId,
+                    name: achievementName,
+                    description: achievementDescription,
+                    icon: achievementIcon,
+                    unlocked_at: Math.floor(Date.now() / 1000)
+                };
+
+                if (!appState.achievements) appState.achievements = [];
+                appState.achievements.push(localAchievement);
+
+                playSfx('achievement');
+                showAchievementNotification(localAchievement);
+                updateAchievementsDisplay();
+                await saveToSupabase();
+                return true;
+            }
+
+            return false;
+        }
+        
+        console.log('Достижение добавлено:', data);
+
+        playSfx('achievement');
+        
+        // Обновляем локальное состояние
+        if (!appState.achievements) appState.achievements = [];
+        appState.achievements.push(data.achievement);
+        
+        // Показываем уведомление
+        showAchievementNotification(data.achievement);
+        
+        // Добавляем бонусные XP за достижение
+        const predefinedAchievements = await getPredefinedAchievements();
+        const achievement = predefinedAchievements.find(a => a.id === achievementId);
+        if (achievement && achievement.xp_reward) {
+            await addXP(achievement.xp_reward, `achievement_${achievementId}`);
+        }
+        
+        updateAchievementsDisplay();
+        saveToSupabase();
+        
+        return true;
+    } catch (error) {
+        console.error('Ошибка при добавлении достижения:', error);
+        return false;
+    }
+}
+
+// Получение предопределенных достижений
+async function getPredefinedAchievements() {
+    try {
+        const { data, error } = await window.sb.rpc('get_predefined_achievements');
+        if (error) {
+            console.error('Ошибка получения достижений:', error);
+            return [];
+        }
+        return data || [];
+    } catch (error) {
+        console.error('Ошибка при получении достижений:', error);
+        return [];
+    }
+}
+
+// Проверка достижений при выполнении задач
+async function checkTaskAchievements() {
+    // Get the current user's achievements to check if they already have them
+    const userAchievements = appState.achievements || [];
+    
+    // Check if user has any completed tasks
+    const taskHistory = appState.history.filter(entry => entry.type === 'task');
+    const taskCount = taskHistory.length;
+    
+    console.log('Проверка достижений: выполнено задач:', taskCount);
+
+    // ВАЖНО: достижения должны быть "claimable", а не выдаваться автоматически.
+    // Здесь только обновляем UI (чтобы кнопка Claim появилась/исчезла), без RPC.
+    const activeTab = document.querySelector('.tab-content.active');
+    if (activeTab && activeTab.id === 'achievements-tab') {
+        renderAchievements();
+    }
+}
+
+// Проверка достижений при уровне
+async function checkLevelAchievements(level) {
+    if (level === 5) {
+        await addAchievement('level_5', 'Опытный игрок', 'Достигните 5 уровня', '🏆');
+    }
+}
+
+// Проверка достижений для покупок
+async function checkPurchaseAchievements() {
+    const purchaseCount = appState.purchaseHistory ? appState.purchaseHistory.length : 0;
+    
+    if (purchaseCount === 10) {
+        await addAchievement('shopaholic', 'Шопоголик', 'Сделайте 10 покупок в магазине', '🛍️');
+    }
+}
+
+// Анимация Level Up
+function showLevelUpAnimation(oldLevel, newLevel) {
+    // Создаем красивое уведомление
+    const levelUpDiv = document.createElement('div');
+    levelUpDiv.className = 'level-up-notification';
+    levelUpDiv.innerHTML = `
+        <div class="level-up-content">
+            <div class="level-up-icon">🎉</div>
+            <h2>LEVEL UP!</h2>
+            <p>Уровень ${oldLevel} → ${newLevel}</p>
+            <div class="level-up-stats">
+                <span>🔥 ${getXPForLevel(newLevel - 1)} XP</span>
+                <span>⭐ Уровень ${newLevel}</span>
+            </div>
+        </div>
+    `;
+    
+    document.body.appendChild(levelUpDiv);
+    
+    // Добавляем CSS анимацию
+    const style = document.createElement('style');
+    style.textContent = `
+        .level-up-notification {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 10000;
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        
+        .level-up-content {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+            animation: scaleIn 0.5s ease-out;
+            max-width: 400px;
+        }
+        
+        .level-up-icon {
+            font-size: 60px;
+            margin-bottom: 20px;
+            animation: bounce 1s infinite;
+        }
+        
+        .level-up-content h2 {
+            font-size: 36px;
+            margin: 0 0 10px 0;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+        }
+        
+        .level-up-content p {
+            font-size: 24px;
+            margin: 0 0 20px 0;
+            opacity: 0.9;
+        }
+        
+        .level-up-stats {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 20px;
+        }
+        
+        .level-up-stats span {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 10px 15px;
+            border-radius: 10px;
+            font-size: 14px;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        
+        @keyframes scaleIn {
+            from { transform: scale(0.5); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+        
+        @keyframes bounce {
+            0%, 20%, 50%, 80%, 100% { transform: translateY(0); }
+            40% { transform: translateY(-20px); }
+            60% { transform: translateY(-10px); }
+        }
+    `;
+    
+    document.head.appendChild(style);
+    
+    // Автоматически закрываем через 3 секунды
+    setTimeout(() => {
+        levelUpDiv.style.animation = 'fadeOut 0.5s ease-out';
+        setTimeout(() => {
+            document.body.removeChild(levelUpDiv);
+            document.head.removeChild(style);
+        }, 500);
+    }, 3000);
+}
+
+// Уведомление о достижении
+function showAchievementNotification(achievement) {
+    const notification = document.createElement('div');
+    notification.className = 'achievement-notification';
+    notification.innerHTML = `
+        <div class="achievement-content">
+            <div class="achievement-icon">${achievement.icon}</div>
+            <div class="achievement-info">
+                <h3>🏆 Достижение получено!</h3>
+                <p>${achievement.name}</p>
+                <small>${achievement.description}</small>
+            </div>
+        </div>
+    `;
+    
+    document.body.appendChild(notification);
+    
+    // CSS для уведомления
+    if (!document.querySelector('#achievement-notification-styles')) {
+        const style = document.createElement('style');
+        style.id = 'achievement-notification-styles';
+        style.textContent = `
+            .achievement-notification {
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+                color: white;
+                padding: 20px;
+                border-radius: 15px;
+                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+                z-index: 9999;
+                animation: slideInRight 0.5s ease-out;
+                max-width: 350px;
+            }
+            
+            .achievement-content {
+                display: flex;
+                align-items: center;
+                gap: 15px;
+            }
+            
+            .achievement-icon {
+                font-size: 40px;
+                animation: bounce 1s infinite;
+            }
+            
+            .achievement-info h3 {
+                margin: 0 0 5px 0;
+                font-size: 16px;
+            }
+            
+            .achievement-info p {
+                margin: 0 0 5px 0;
+                font-size: 14px;
+                font-weight: bold;
+            }
+            
+            .achievement-info small {
+                margin: 0;
+                font-size: 12px;
+                opacity: 0.9;
+            }
+            
+            @keyframes slideInRight {
+                from { transform: translateX(100%); opacity: 0; }
+                to { transform: translateX(0); opacity: 1; }
+            }
+            
+            @keyframes fadeOut {
+                from { opacity: 1; }
+                to { opacity: 0; }
+            }
+        `;
+        document.head.appendChild(style);
+    }
+    
+    // Автоматически закрываем через 4 секунды
+    setTimeout(() => {
+        notification.style.animation = 'fadeOut 0.5s ease-out';
+        setTimeout(() => {
+            if (document.body.contains(notification)) {
+                document.body.removeChild(notification);
+            }
+        }, 500);
+    }, 4000);
+}
+
+// --- UI-ФУНКЦИИ ДЛЯ RPG-СИСТЕМЫ ---
+
+// Обновление отображения XP и уровня
+function updateXPDisplay() {
+    const progress = getLevelProgress();
+    
+    // Обновляем уровень
+    const levelElement = document.getElementById('userLevel');
+    if (levelElement) {
+        levelElement.textContent = progress.currentLevel;
+    }
+    
+    // Обновляем прогресс-бар
+    const xpFillElement = document.getElementById('xpFill');
+    if (xpFillElement) {
+        xpFillElement.style.width = `${progress.progressPercent}%`;
+    }
+    
+    // Обновляем текст XP
+    const currentXPElement = document.getElementById('currentXP');
+    const nextLevelXPElement = document.getElementById('nextLevelXP');
+    if (currentXPElement && nextLevelXPElement) {
+        currentXPElement.textContent = progress.currentXP;
+        nextLevelXPElement.textContent = progress.nextLevelXP;
+    }
+}
+
+// Отображение достижений
+async function updateAchievementsDisplay() {
+    const achievementsGrid = document.getElementById('achievementsGrid');
+    if (!achievementsGrid) {
+        console.log('Achievements grid element not found');
+        return;
+    }
+    
+    try {
+        // Получаем предопределенные достижения
+        const predefinedAchievements = await getPredefinedAchievements();
+        const userAchievements = appState.achievements || [];
+        
+        console.log('Updating achievements display. User has', userAchievements.length, 'achievements');
+        
+        achievementsGrid.innerHTML = '';
+        
+        predefinedAchievements.forEach(achievement => {
+            const isEarned = userAchievements.some(a => a.achievement_id === achievement.id);
+            console.log(`Achievement ${achievement.id} is ${isEarned ? 'earned' : 'locked'}`);
+            
+            const isUnlocked = userAchievements.some(ua => ua.id === achievement.id);
+            const userAchievement = userAchievements.find(ua => ua.id === achievement.id);
+            
+            const achievementCard = document.createElement('div');
+            achievementCard.className = `achievement-card ${isUnlocked ? 'unlocked' : 'locked'}`;
+            
+            let unlockDateHtml = '';
+            if (isUnlocked && userAchievement.unlocked_at) {
+                const unlockDate = new Date(userAchievement.unlocked_at * 1000);
+                unlockDateHtml = `<div class="achievement-unlock-date">${unlockDate.toLocaleDateString('ru-RU')}</div>`;
+            }
+            
+            achievementCard.innerHTML = `
+                ${unlockDateHtml}
+                <div class="achievement-icon">${achievement.icon}</div>
+                <div class="achievement-name">${achievement.name}</div>
+                <div class="achievement-description">${achievement.description}</div>
+                <div class="achievement-xp">+${achievement.xp_reward} XP</div>
+            `;
+            
+            achievementsGrid.appendChild(achievementCard);
+        });
+        
+        console.log(`🏆 Отображено ${predefinedAchievements.length} достижений (${userAchievements.length} разблокировано)`);
+        
+    } catch (error) {
+        console.error('Ошибка при обновлении достижений:', error);
+        achievementsGrid.innerHTML = '<p>Ошибка загрузки достижений</p>';
+    }
+}
 
 // --- СИСТЕМА БОНУСОВ X2 ---
 
@@ -231,24 +1681,41 @@ function activateX2Button() {
     const today = new Date().toISOString().split('T')[0];
     if (!appState.dailyBonusId || appState.dailyBonusDate !== today) {
         console.log('❌ Нет ежедневного бонуса на сегодня!');
-        alert('Сначала сгенерируйте ежедневный бонус!');
-        return;
+        generateDailyBonus();
+        if (!appState.dailyBonusId || appState.dailyBonusDate !== today) {
+            showNotification('Сначала нужно получить ежедневный бонус', 'error');
+            return;
+        }
     }
     
     // Проверяем, что бонусная задача существует
     const bonusTask = tasks.find(t => t.id === appState.dailyBonusId);
     if (!bonusTask) {
         console.log('❌ Бонусная задача не найдена!');
-        alert('Бонусная задача не найдена!');
-        return;
+        appState.dailyBonusId = null;
+        appState.dailyBonusDate = null;
+        generateDailyBonus();
+        const retryTask = tasks.find(t => t.id === appState.dailyBonusId);
+        if (!retryTask) {
+            showNotification('Бонусная задача не найдена', 'error');
+            return;
+        }
     }
     
     // Проверяем, что задача доступна для выполнения
-    const limitInfo = checkLimits(bonusTask);
+    const activeBonusTask = tasks.find(t => t.id === appState.dailyBonusId);
+    const limitInfo = activeBonusTask ? checkLimits(activeBonusTask) : { canComplete: false };
     if (!limitInfo.canComplete) {
         console.log('❌ Бонусная задача недоступна (лимит исчерпан)!');
-        alert('Бонусная задача недоступна (лимит исчерпан)!');
-        return;
+        appState.dailyBonusId = null;
+        appState.dailyBonusDate = null;
+        generateDailyBonus();
+        const retryTask = tasks.find(t => t.id === appState.dailyBonusId);
+        const retryLimit = retryTask ? checkLimits(retryTask) : { canComplete: false };
+        if (!retryTask || !retryLimit.canComplete) {
+            showNotification('Бонусная задача недоступна', 'error');
+            return;
+        }
     }
     
     // Активируем X2
@@ -256,10 +1723,11 @@ function activateX2Button() {
     appState.x2ButtonTaskId = appState.dailyBonusId;
     
     console.log('✅ X2 активирован для задачи ID:', appState.x2ButtonTaskId);
-    console.log('✅ X2 активирован для задачи:', bonusTask.name);
+    const finalBonusTask = tasks.find(t => t.id === appState.dailyBonusId);
+    console.log('✅ X2 активирован для задачи:', finalBonusTask ? finalBonusTask.name : appState.dailyBonusId);
     
     // Показываем уведомление
-    alert(`🔥 X2 активирован для: ${bonusTask.name}`);
+    showNotification(`🔥 X2 активирован`, 'success');
     
     // Обновляем интерфейс
     renderDailyTasks();
@@ -644,12 +2112,17 @@ async function saveToSupabase() {
     const userData = {
         points_balance: pointsBalance, // Округляем до целого числа
         daily_tasks: appState.history, // Весь массив истории сохраняется сюда
+        total_xp: appState.totalXP || 0,
+        level: appState.level || 1,
+        achievements: appState.achievements || [],
         settings: {
             ...appState.dailyData,
             dailyBonusId: appState.dailyBonusId,
             dailyBonusDate: appState.dailyBonusDate,
             x2ButtonActive: appState.x2ButtonActive,
-            x2ButtonTaskId: appState.x2ButtonTaskId
+            x2ButtonTaskId: appState.x2ButtonTaskId,
+            pendingRewards: appState.pendingRewards || [],
+            lastSpinAt: appState.lastSpinAt || null
         },
         purchase_history: appState.purchaseHistory
     };
@@ -704,6 +2177,15 @@ async function loadFromSupabase() {
         
         appState.dailyData = data.settings || { tasks: {} };
         appState.purchaseHistory = data.purchase_history || [];
+
+        appState.pendingRewards = (data.settings && Array.isArray(data.settings.pendingRewards)) ? data.settings.pendingRewards : [];
+        
+        // Загружаем RPG-данные
+        appState.totalXP = data.total_xp || 0;
+        appState.level = data.level || 1;
+        appState.achievements = data.achievements || [];
+
+        normalizeLevelXp();
         
         // Загружаем бонусные данные
         if (data.settings) {
@@ -711,12 +2193,341 @@ async function loadFromSupabase() {
             appState.dailyBonusDate = data.settings.dailyBonusDate;
             appState.x2ButtonActive = data.settings.x2ButtonActive || false;
             appState.x2ButtonTaskId = data.settings.x2ButtonTaskId;
+            appState.lastSpinAt = data.settings.lastSpinAt || null;
         }
         
         console.log('Данные загружены из Supabase');
         console.log('История загружена:', appState.history.length, 'записей');
         console.log('Бонус ID:', appState.dailyBonusId, 'Дата:', appState.dailyBonusDate);
+        console.log('RPG данные - Уровень:', appState.level, 'XP:', appState.totalXP, 'Достижений:', appState.achievements.length);
+        
+        // Обновляем отображение XP и достижений
+        updateXPDisplay();
+
+        updateHeaderTitle();
+
+        // Показываем награды, если они ожидают подтверждения
+        await showPendingRewardsIfAny();
+
+        // Загружаем pending tasks для статусов "⏳ На проверке"
+        await refreshMyPendingTasks();
+        
+        // Если мы на вкладке достижений, рендерим их
+        if (document.querySelector('.tab-content.active').id === 'achievements-tab') {
+            renderAchievements();
+        }
     }
+}
+
+// Функция для рендеринга достижений
+function renderAchievements() {
+    const achievementsTab = document.getElementById('achievements-tab');
+    if (!achievementsTab) {
+        console.error('Achievements tab element not found');
+        return;
+    }
+
+    // Получаем предопределенные достижения
+    const predefinedAchievements = getPredefinedAchievements();
+    const userAchievements = appState.achievements || [];
+    
+    // Получаем статистику для проверки условий
+    const taskHistory = appState.history.filter(entry => entry.type === 'task');
+    const taskCount = taskHistory.length;
+    const x2Count = appState.history.filter(entry => entry.bonus === 'x2').length;
+    
+    // Очищаем контейнер
+    achievementsTab.innerHTML = `
+        <div class="achievements-container">
+            <div class="achievements-grid" id="achievementsGrid"></div>
+        </div>
+    `;
+    
+    const achievementsGrid = document.getElementById('achievementsGrid');
+    if (!achievementsGrid) return;
+    
+    // Рендерим все достижения
+    predefinedAchievements.forEach(achievement => {
+        const isEarned = userAchievements.some(a => a.achievement_id === achievement.id);
+        const isClaimable = checkIfAchievementClaimable(achievement.id, taskCount, x2Count, appState.level);
+        
+        const achievementCard = document.createElement('div');
+        achievementCard.className = `achievement-card ${isEarned ? 'earned' : ''} ${isClaimable ? 'claimable' : ''}`;
+        
+        achievementCard.innerHTML = `
+            <div class="achievement-icon">${achievement.icon}</div>
+            <div class="achievement-details">
+                <h3>${achievement.name}</h3>
+                <p>${achievement.description}</p>
+                <div class="achievement-reward">
+                    <span class="xp-reward">+${achievement.xp} XP</span>
+                    <span class="points-reward">+${achievement.points} points</span>
+                </div>
+                ${isEarned ? 
+                    '<div class="achievement-badge">Earned</div>' : 
+                    isClaimable ? 
+                        '<button class="claim-button" data-achievement-id="' + achievement.id + '">Claim Reward</button>' :
+                        '<div class="achievement-progress">In Progress</div>'
+                }
+            </div>
+        `;
+        
+        // Добавляем обработчик для кнопки Claim
+        const claimButton = achievementCard.querySelector('.claim-button');
+        if (claimButton) {
+            claimButton.addEventListener('click', () => claimAchievement(achievement.id));
+        }
+        
+        achievementsGrid.appendChild(achievementCard);
+    });
+}
+
+// Функция для проверки, можно ли получить достижение
+function checkIfAchievementClaimable(achievementId, taskCount, x2Count, userLevel) {
+    const userAchievements = appState.achievements || [];
+    
+    // Если достижение уже получено, оно не может быть получено снова
+    if (userAchievements.some(a => (a.achievement_id || a.id) === achievementId)) {
+        return false;
+    }
+    
+    // Проверяем условия для каждого достижения
+    switch(achievementId) {
+        case 'first_task':
+            return taskCount >= 1;
+        case 'task_master':
+            return taskCount >= 10;
+        case 'x2_collector':
+            return x2Count >= 5;
+        case 'level_20':
+            return userLevel >= 20;
+        case 'veteran':
+            return userLevel >= 50;
+        default:
+            return false;
+    }
+}
+
+// Функция для получения награды за достижение
+async function claimAchievement(achievementId) {
+    try {
+        const alreadyEarned = (appState.achievements || []).some(a => (a.achievement_id || a.id) === achievementId);
+        if (alreadyEarned) {
+            console.log('Achievement already earned, cannot claim again:', achievementId);
+            renderAchievements();
+            return false;
+        }
+
+        // Находим достижение в предопределенных
+        const predefinedAchievements = getPredefinedAchievements();
+        const achievement = predefinedAchievements.find(a => a.id === achievementId);
+        
+        if (!achievement) {
+            console.error('Achievement not found:', achievementId);
+            return false;
+        }
+        
+        // Добавляем достижение
+        const success = await addAchievement(
+            achievement.id, 
+            achievement.name, 
+            achievement.description, 
+            achievement.icon
+        );
+        
+        if (success) {
+            playSfx('achievement');
+            // Добавляем награды (XP и поинты)
+            await addXP(achievement.xp, `achievement_${achievement.id}`);
+            appState.totalPoints += achievement.points;
+            updatePointsDisplay();
+            await saveToSupabase();
+            
+            // Показываем уведомление
+            showNotification(`Achievement unlocked: ${achievement.name}! +${achievement.xp} XP and ${achievement.points} points`, 'success');
+            
+            // Обновляем отображение достижений
+            renderAchievements();
+        }
+        
+        return success;
+    } catch (error) {
+        console.error('Error claiming achievement:', error);
+        return false;
+    }
+}
+
+// Получение предопределенных достижений
+function getPredefinedAchievements() {
+    return [
+        {
+            id: 'first_task',
+            name: 'First Steps',
+            description: 'Complete your first task',
+            icon: '🎯',
+            xp: 10,
+            points: 5
+        },
+        {
+            id: 'task_master',
+            name: 'Task Master',
+            description: 'Complete 10 tasks',
+            icon: '⭐',
+            xp: 100,
+            points: 25
+        },
+        {
+            id: 'x2_collector',
+            name: 'X2 Collector',
+            description: 'Use X2 bonus 5 times',
+            icon: '🔥',
+            xp: 100,
+            points: 25
+        },
+        {
+            id: 'level_20',
+            name: 'Experienced Player',
+            description: 'Reach level 20',
+            icon: '🏆',
+            xp: 500,
+            points: 200
+        },
+        {
+            id: 'veteran',
+            name: 'Veteran',
+            description: 'Reach level 50',
+            icon: '🏅',
+            xp: 1000,
+            points: 300
+        },
+        {
+            id: 'bank_manager',
+            name: 'Bank Manager',
+            description: 'Accumulate 1000 points in total',
+            icon: '💰',
+            xp: 300,
+            points: 100
+        },
+        {
+            id: 'shopaholic',
+            name: 'Shopaholic',
+            description: 'Make 10 purchases in the shop',
+            icon: '🛍️',
+            xp: 100,
+            points: 50
+        },
+        {
+            id: 'big_spender',
+            name: 'Big Spender',
+            description: 'Spend 1000 points in the shop',
+            icon: '💸',
+            xp: 200,
+            points: 100
+        },
+        {
+            id: 'daily_streak',
+            name: 'Daily Streak',
+            description: 'Complete tasks for 7 days in a row',
+            icon: '🔥',
+            xp: 150,
+            points: 75
+        },
+        {
+            id: 'early_bird',
+            name: 'Early Bird',
+            description: 'Complete a task before 9 AM',
+            icon: '🌅',
+            xp: 50,
+            points: 25
+        },
+        {
+            id: 'night_owl',
+            name: 'Night Owl',
+            description: 'Complete a task after 10 PM',
+            icon: '🌙',
+            xp: 50,
+            points: 25
+        },
+        {
+            id: 'perfectionist',
+            name: 'Perfectionist',
+            description: 'Complete all daily tasks',
+            icon: '�',
+            xp: 200,
+            points: 100
+        }
+    ];
+}
+
+// Функция для рендеринга достижений
+function renderAchievements() {
+    const achievementsTab = document.getElementById('achievements-tab');
+    if (!achievementsTab) {
+        console.error('Achievements tab element not found');
+        return;
+    }
+
+    // Получаем предопределенные достижения
+    const predefinedAchievements = getPredefinedAchievements();
+    const userAchievements = appState.achievements || [];
+    
+    // Получаем заработанные достижения пользователя
+    const earnedAchievementIds = new Set(userAchievements.map(a => a.achievement_id || a.id));
+
+    // Получаем статистику для проверки условий
+    const taskHistory = appState.history.filter(entry => entry.type === 'task');
+    const taskCount = taskHistory.length;
+    const x2Count = appState.history.filter(entry => entry.bonus === 'x2').length;
+
+    let achievementsHTML = `
+        <div class="achievements-container">
+            <h2>Достижения</h2>
+            <div class="achievements-grid" id="achievementsGrid"></div>
+        </div>
+    `;
+
+    achievementsTab.innerHTML = achievementsHTML;
+
+    const achievementsGrid = document.getElementById('achievementsGrid');
+    if (!achievementsGrid) {
+        console.log('Achievements grid element not found');
+        return;
+    }
+
+    predefinedAchievements.forEach(achievement => {
+        const isEarned = earnedAchievementIds.has(achievement.id);
+        const isClaimable = checkIfAchievementClaimable(achievement.id, taskCount, x2Count, appState.level);
+
+        const achievementCard = document.createElement('div');
+        achievementCard.className = `achievement-card ${isEarned ? 'earned' : ''} ${isClaimable ? 'claimable' : ''}`;
+
+        achievementCard.innerHTML = `
+            <div class="achievement-icon">${achievement.icon || '🏆'}</div>
+            <div class="achievement-details">
+                <h3>${achievement.name}</h3>
+                <p>${achievement.description}</p>
+                <div class="achievement-reward">
+                    <span class="xp-reward">+${achievement.xp} XP</span>
+                    <span class="points-reward">+${achievement.points} points</span>
+                </div>
+                ${isEarned ?
+                    '<div class="achievement-badge">Earned</div>' :
+                    isClaimable ?
+                        '<button class="claim-button" data-achievement-id="' + achievement.id + '">Claim Reward</button>' :
+                        '<div class="achievement-progress">In Progress</div>'
+                }
+            </div>
+        `;
+
+        const claimButton = achievementCard.querySelector('.claim-button');
+        if (claimButton) {
+            claimButton.addEventListener('click', () => claimAchievement(achievement.id));
+        }
+
+        achievementsGrid.appendChild(achievementCard);
+    });
+
+    console.log('Достижения отрендерены');
 }
 
 // Обновление отображения поинтов
@@ -791,33 +2602,16 @@ async function handleTaskComplete(e) {
     console.log('Баланс до выполнения:', appState.totalPoints, '(тип:', typeof appState.totalPoints, ')');
     console.log('Выполнение задачи:', task.name, 'множитель:', bonusMultiplier, 'очки:', totalPoints);
     
-    // 1. Сначала обновляем appState.totalPoints (единый источник правды)
-    if (typeof appState.totalPoints !== 'number') {
-        appState.totalPoints = parseFloat(appState.totalPoints) || 0;
+    // Если уже есть pending по этой задаче — не даём отправить повторно
+    const alreadyPending = Array.isArray(appState.pendingTasks)
+        ? appState.pendingTasks.some(t => String(t.task_id) === String(task.id) && t.status === 'pending')
+        : false;
+    if (alreadyPending) {
+        showNotification('⏳ Уже отправлено на проверку', 'info');
+        return;
     }
-    
-    appState.totalPoints += totalPoints;
-    console.log('Баланс после выполнения:', appState.totalPoints, '(тип:', typeof appState.totalPoints, ')');
 
-    // 2. Добавляем в историю с учетом бонуса
-    if (!appState.history || !Array.isArray(appState.history)) {
-        appState.history = [];
-    }
-    
-    const historyEntry = {
-        taskId: task.id,
-        taskName: task.name,
-        points: totalPoints, // Уже с учетом бонуса
-        count: count,
-        date: new Date().toISOString(),
-        type: 'task',
-        bonus: bonusMultiplier === 2 ? 'x2' : null
-    };
-    
-    appState.history.unshift(historyEntry);
-    console.log('Добавлена запись в историю:', historyEntry);
-
-    // 3. Обновляем ежедневные данные
+    // Обновляем ежедневные данные (локально помечаем как pending)
     if (!appState.dailyData) {
         appState.dailyData = { date: appState.currentDate, tasks: {} };
     }
@@ -833,7 +2627,8 @@ async function handleTaskComplete(e) {
     const taskExecution = {
         taskId: task.id,
         count: count,
-        completed: true,
+        completed: false,
+        status: 'pending',
         timestamp: new Date().toISOString(),
         type: task.type // Сохраняем тип задачи (daily, weekly, monthly, unlimited)
     };
@@ -843,28 +2638,49 @@ async function handleTaskComplete(e) {
     console.log('Сохранено выполнение задачи:', taskExecution);
     console.log('dailyData после обновления:', appState.dailyData);
 
-    // 4. Обновляем интерфейс
+    // XP за задачу (но начислим только после подтверждения)
+    const xpGained = Math.floor(totalPoints * 5);
+
+    const submitResult = await submitTaskForReview({
+        task_id_param: task.id,
+        task_name_param: task.name,
+        count_param: count,
+        points_param: Math.round(Number(totalPoints) || 0),
+        xp_param: Math.round(Number(xpGained) || 0),
+        bonus_param: bonusMultiplier === 2 ? 'x2' : null
+    });
+
+    if (!submitResult || !submitResult.pending_task_id) {
+        showNotification('Не удалось отправить на проверку', 'error');
+        taskExecution.status = 'error';
+        appState.dailyData.tasks[task.id] = taskExecution;
+        return;
+    }
+
+    taskExecution.pendingTaskId = submitResult.pending_task_id;
+    appState.dailyData.tasks[task.id] = taskExecution;
+
+    // Обновляем pending tasks из базы
+    await refreshMyPendingTasks();
+
+    // Обновляем интерфейс
     console.log('Обновляем интерфейс...');
     updatePointsDisplay();
+    updateXPDisplay(); // Обновляем RPG-статистику
     renderDailyTasks();
     renderHistory();
-    
-    // 5. ТОЛЬКО ПОТОМ сохраняем в Supabase
-    console.log('Сохраняем в Supabase...');
+
+    playSfx('task_complete');
+
+    // Сохраняем локальные отметки (pending) в settings
     await saveToSupabase();
-    
-    // Показываем уведомление с учетом бонуса
-    let notificationText = `დავალება "${task.name}" შესრულებულია! +${totalPoints} pts`;
-    if (bonusMultiplier === 2) {
-        notificationText = `🔥 დავალება "${task.name}" შესრულებულია X2 ბონუსით! +${totalPoints} pts`;
-    }
-    
-    console.log('დავალება წარმატებით შესრულდა!');
-    showNotification(notificationText, 'success');
+
+    showNotification(`⏳ Отправлено на проверку: ${task.name}`, 'success');
 }
 
 function renderAll() {
     updatePointsDisplay();
+    updateSpinButton();
     renderDailyTasks();
     renderHistory();
     renderShop();
@@ -908,6 +2724,10 @@ function renderDailyTasks() {
             if (completed) {
                 taskDiv.classList.add('completed');
             }
+
+            const pendingForTask = Array.isArray(appState.pendingTasks)
+                ? appState.pendingTasks.find(t => String(t.task_id) === String(task.id) && t.status === 'pending')
+                : null;
             
             // Добавляем класс для задачи с активированным X2
             if (appState.x2ButtonActive && appState.x2ButtonTaskId == task.id) {
@@ -925,6 +2745,12 @@ function renderDailyTasks() {
                 taskDiv.classList.add('limit-exceeded');
                 console.log('Задача заблокирована по лимитам:', task.name);
             }
+
+            if (pendingForTask) {
+                buttonText = '⏳ На проверке';
+                buttonDisabled = true;
+                taskDiv.classList.add('pending');
+            }
             
             // Формируем текст поинтов с учетом бонуса
             let pointsText = task.points + ' pts';
@@ -938,7 +2764,11 @@ function renderDailyTasks() {
                 limitText += ' (X2: ' + bonusStatus.remaining + '/2)';
             }
             
-            const taskHtml = '<div class="task-left"><span class="task-name">' + task.name + '</span><div class="task-meta"><span class="task-points">' + pointsText + '</span><span class="task-limits">' + limitText + '</span></div></div><div class="task-right"><div class="task-selector"><select id="count-' + task.id + '">' + Array.from({length: Math.min(limitInfo.remaining + 1, 11)}, (_, i) => '<option value="' + i + '">' + i + '</option>').join('') + '</select><button class="task-complete-btn" data-task-id="' + task.id + '"' + (buttonDisabled ? ' disabled' : '') + '>' + buttonText + '</button></div></div>';
+            const cancelBtnHtml = pendingForTask
+                ? '<button class="task-cancel-btn" data-pending-id="' + pendingForTask.id + '" data-task-id="' + task.id + '" style="margin-left:8px; padding:8px 10px; border-radius:10px; border:1px solid rgba(0,0,0,0.15); background:#fff; cursor:pointer;">Отменить</button>'
+                : '';
+
+            const taskHtml = '<div class="task-left"><span class="task-name">' + task.name + '</span><div class="task-meta"><span class="task-points">' + pointsText + '</span><span class="task-limits">' + limitText + '</span></div></div><div class="task-right"><div class="task-selector"><select id="count-' + task.id + '">' + Array.from({length: Math.min(limitInfo.remaining + 1, 11)}, (_, i) => '<option value="' + i + '">' + i + '</option>').join('') + '</select><button class="task-complete-btn" data-task-id="' + task.id + '"' + (buttonDisabled ? ' disabled' : '') + '>' + buttonText + '</button>' + cancelBtnHtml + '</div></div>';
             
             console.log('HTML для задачи', task.name, '(ID:', task.id, '):');
             console.log('ID элемента select: count-' + task.id);
@@ -971,6 +2801,30 @@ function renderDailyTasks() {
     
     taskButtons.forEach(btn => {
         btn.addEventListener('click', handleTaskComplete);
+    });
+
+    const cancelButtons = dailyTasksContainer.querySelectorAll('.task-cancel-btn');
+    cancelButtons.forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+            const pendingId = e.target.getAttribute('data-pending-id');
+            const taskId = e.target.getAttribute('data-task-id');
+            if (!pendingId) return;
+            e.target.disabled = true;
+            try {
+                const ok = await cancelPendingTask(pendingId);
+                if (ok) {
+                    appState.pendingTasks = (appState.pendingTasks || []).filter(t => String(t.id) !== String(pendingId));
+                    if (appState.dailyData?.tasks?.[taskId]) {
+                        delete appState.dailyData.tasks[taskId];
+                    }
+                    await saveToSupabase();
+                    renderDailyTasks();
+                    showNotification('Запрос отменён', 'success');
+                }
+            } finally {
+                e.target.disabled = false;
+            }
+        });
     });
 }
 
@@ -1338,6 +3192,8 @@ async function confirmPurchase() {
     // 1. Сначала обновляем appState.totalPoints (единый источник правды)
     appState.totalPoints -= item.price;
     console.log('Баланс после списания:', appState.totalPoints);
+
+    playSfx('purchase');
     
     // 2. Добавляем в историю покупок
     if (!appState.purchaseHistory || !Array.isArray(appState.purchaseHistory)) {
@@ -1391,7 +3247,12 @@ async function confirmPurchase() {
 
 // --- АДМИН-ПАНЕЛЬ ---
 
-function openAdminPanel() {
+async function openAdminPanel() {
+    if (!isAdminUser) {
+        showNotification('Нет прав админа', 'error');
+        return;
+    }
+
     const login = prompt('Введите логин админа:');
     if (login !== 'admin') {
         showNotification('Неверный логин', 'error');
@@ -1401,6 +3262,29 @@ function openAdminPanel() {
     const password = prompt('Введите пароль админа:');
     if (password !== 'admin') {
         showNotification('Неверный пароль', 'error');
+        return;
+    }
+
+    const action = prompt('Выберите действие:\n1 - Изменить свой баланс\n2 - Выдать награду другому аккаунту');
+    if (action === null) return;
+
+    if (action.trim() === '2') {
+        const targetUserId = prompt('Введите user_id (UUID) получателя:');
+        if (!targetUserId) return;
+        const ptsStr = prompt('Сколько поинтов выдать?');
+        if (ptsStr === null) return;
+        const xpStr = prompt('Сколько XP выдать?');
+        if (xpStr === null) return;
+        const desc = prompt('Описание награды:') || '';
+
+        const pts = parseFloat(ptsStr);
+        const xp = parseFloat(xpStr);
+        if (isNaN(pts) && isNaN(xp)) {
+            showNotification('Некорректные значения', 'error');
+            return;
+        }
+
+        await grantPendingRewardToUser(targetUserId, isNaN(pts) ? 0 : pts, isNaN(xp) ? 0 : xp, desc);
         return;
     }
     
@@ -1455,6 +3339,11 @@ async function initApp() {
         window.location.href = 'login.html';
         return;
     }
+
+    // Инициализация аудио после первого пользовательского взаимодействия
+    document.addEventListener('pointerdown', () => {
+        playSfx('purchase');
+    }, { once: true });
     
     // Показываем пользовательский интерфейс
     const userSection = document.querySelector('.user-section');
@@ -1465,6 +3354,18 @@ async function initApp() {
     const userEmail = document.getElementById('userEmail');
     if (userEmail && session.user.email) {
         userEmail.textContent = session.user.email;
+    }
+
+    isAdminUser = session.user.email === ADMIN_EMAIL;
+    hideAdminUiIfNeeded();
+
+    if (adminPendingPollTimer) {
+        clearInterval(adminPendingPollTimer);
+        adminPendingPollTimer = null;
+    }
+    if (isAdminUser) {
+        await refreshAdminPendingOverview();
+        adminPendingPollTimer = setInterval(refreshAdminPendingOverview, 10000);
     }
     
     // Загружаем данные
@@ -1485,7 +3386,11 @@ async function initApp() {
     // Обработчик админ-кнопки
     const adminBtn = document.getElementById('adminBtn');
     if (adminBtn) {
-        adminBtn.addEventListener('click', openAdminPanel);
+        if (isAdminUser) {
+            adminBtn.style.display = 'none';
+        } else {
+            adminBtn.style.display = 'none';
+        }
     }
     
     // Обработчик для закрытия модального окна при клике на фон
@@ -1523,25 +3428,384 @@ async function initApp() {
                 renderDailyTasks();
             } else if (tabId === 'admin') {
                 renderAdminPanel();
+            } else if (tabId === 'achievements') {
+                renderAchievements();
             }
         });
     });
     
     // Первоначальная отрисовка
     renderAll();
+
+    const spinBtn = document.getElementById('spinButton');
+    if (spinBtn) {
+        spinBtn.addEventListener('click', () => {
+            updateSpinButton();
+            if (spinBtn.disabled) {
+                const status = canSpinNow();
+                if (status.reason === 'need_tasks') {
+                    showNotification('საჭიროა მინიმუმ 3 დადასტურებული დავალება დღეს', 'error');
+                } else if (status.reason === 'cooldown') {
+                    showNotification('ცდა შესაძლებელია 24 საათში ერთხელ', 'error');
+                } else {
+                    showNotification('ბორბალი ჯერ არ არის ხელმისაწვდომი', 'error');
+                }
+                return;
+            }
+            openSpinModal();
+        });
+    }
 }
 
 // Отрисовка админ-панели
 function renderAdminPanel() {
-    const adminBalance = document.getElementById('adminBalance');
-    if (adminBalance) {
-        adminBalance.textContent = appState.totalPoints.toFixed(1);
+    const adminContent = document.getElementById('adminContent');
+    if (!adminContent) return;
+
+    if (!isAdminUser) {
+        adminContent.innerHTML = '<div style="text-align:center; padding:20px;"><p>Нет прав админа</p></div>';
+        return;
     }
-    
-    // Также обновляем основной баланс на всякий случай
-    const pointsDisplay = document.getElementById('totalPoints');
-    if (pointsDisplay) {
-        pointsDisplay.textContent = appState.totalPoints.toFixed(1);
+
+    let pendingUsersHtml = '';
+    const pendingUsers = Array.from(adminPendingOverview.entries())
+        .filter(([_, v]) => (v.pendingCount || 0) > 0)
+        .sort((a, b) => (b[1].pendingCount || 0) - (a[1].pendingCount || 0));
+    if (pendingUsers.length > 0) {
+        pendingUsersHtml = pendingUsers.map(([uid, v]) => {
+            const alias = (adminUsersOverview.find(x => String(x.user_id) === String(uid))?.alias) || '';
+            const label = alias ? alias + ' — ' + uid : uid;
+            return `
+                <button class="admin-pending-user" data-user-id="${uid}" style="padding:8px 10px; border-radius:10px; border:1px solid rgba(0,0,0,0.15); background:${String(uid) === String(adminSelectedUserId) ? '#667eea' : '#fff'}; color:${String(uid) === String(adminSelectedUserId) ? '#fff' : '#111'}; cursor:pointer;">
+                    ${label}
+                    <span style="margin-left:6px; background:#ff3b30; color:#fff; padding:2px 8px; border-radius:999px; font-weight:800; font-size:12px;">${v.pendingCount}</span>
+                </button>
+            `;
+        }).join('');
+    } else {
+        pendingUsersHtml = '<div style="color:#666; padding:8px 0;">Нет задач на проверке</div>';
+    }
+
+    adminContent.innerHTML = `
+        <div style="padding: 20px;">
+            <div style="text-align:center; margin-bottom: 18px;">
+                <h3 style="margin: 0 0 8px 0;">Награды пользователям</h3>
+                <p style="margin: 0;">Ваш баланс: <b>${appState.totalPoints.toFixed(1)}</b> pts</p>
+            </div>
+
+            <div style="max-width: 520px; margin: 0 auto; display:flex; flex-direction:column; gap:10px;">
+                <input id="adminRewardUserId" placeholder="user_id получателя (UUID)" style="padding:10px; border:1px solid #ddd; border-radius:10px;" />
+                <div style="display:flex; gap:10px;">
+                    <input id="adminRewardPoints" type="number" placeholder="Points" style="flex:1; padding:10px; border:1px solid #ddd; border-radius:10px;" />
+                    <input id="adminRewardXp" type="number" placeholder="XP" style="flex:1; padding:10px; border:1px solid #ddd; border-radius:10px;" />
+                </div>
+                <input id="adminRewardDesc" placeholder="Описание" style="padding:10px; border:1px solid #ddd; border-radius:10px;" />
+                <button id="adminGrantRewardBtn" style="padding: 10px 20px; background: #667eea; color: white; border: none; border-radius: 10px; cursor: pointer;">
+                    Выдать награду
+                </button>
+            </div>
+
+            <div style="height: 1px; background: rgba(0,0,0,0.08); margin: 18px 0;"></div>
+
+            <div style="max-width: 520px; margin: 0 auto; display:flex; flex-direction:column; gap:10px;">
+                <h3 style="margin:0; text-align:center;">Баланс (только для себя)</h3>
+                <input id="adminSetBalance" type="number" placeholder="Новый баланс" style="padding:10px; border:1px solid #ddd; border-radius:10px;" />
+                <button id="adminSetBalanceBtn" style="padding: 10px 20px; background: #764ba2; color: white; border: none; border-radius: 10px; cursor: pointer;">
+                    Установить баланс
+                </button>
+            </div>
+
+            <div style="height: 1px; background: rgba(0,0,0,0.08); margin: 18px 0;"></div>
+
+            <div style="max-width: 820px; margin: 0 auto;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
+                    <h3 style="margin:0;">Пользователи</h3>
+                    <button id="adminRefreshUsersBtn" style="padding: 8px 14px; background: #222; color: white; border: none; border-radius: 10px; cursor: pointer;">
+                        Обновить
+                    </button>
+                </div>
+                <div id="adminUsersTable" style="border:1px solid rgba(0,0,0,0.08); border-radius: 12px; overflow:hidden; background:#fff;"></div>
+                <div id="adminUsersHint" style="margin-top:8px; color:#666; font-size: 12px;"></div>
+            </div>
+
+            <div style="height: 1px; background: rgba(0,0,0,0.08); margin: 18px 0;"></div>
+
+            <div style="max-width: 820px; margin: 0 auto;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
+                    <h3 style="margin:0;">Задачи на проверке</h3>
+                    <button id="adminRefreshPendingBtn" style="padding: 8px 14px; background: #222; color: white; border: none; border-radius: 10px; cursor: pointer;">Обновить</button>
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom: 12px;">${pendingUsersHtml}</div>
+                <div id="adminPendingTasks" style="border:1px solid rgba(0,0,0,0.08); border-radius: 12px; overflow:hidden; background:#fff;"></div>
+            </div>
+        </div>
+    `;
+
+    const grantBtn = document.getElementById('adminGrantRewardBtn');
+    if (grantBtn) {
+        grantBtn.addEventListener('click', async () => {
+            grantBtn.disabled = true;
+            try {
+                const targetUserId = (document.getElementById('adminRewardUserId')?.value || '').trim();
+                const pts = parseFloat(document.getElementById('adminRewardPoints')?.value || '0');
+                const xp = parseFloat(document.getElementById('adminRewardXp')?.value || '0');
+                const desc = (document.getElementById('adminRewardDesc')?.value || '').trim();
+
+                if (!targetUserId) {
+                    showNotification('Введите user_id получателя', 'error');
+                    return;
+                }
+
+                if (isNaN(pts) && isNaN(xp)) {
+                    showNotification('Некорректные значения', 'error');
+                    return;
+                }
+
+                const ok = await grantPendingRewardToUser(targetUserId, isNaN(pts) ? 0 : pts, isNaN(xp) ? 0 : xp, desc);
+                if (ok) {
+                    const u = document.getElementById('adminRewardUserId');
+                    const p = document.getElementById('adminRewardPoints');
+                    const x = document.getElementById('adminRewardXp');
+                    const d = document.getElementById('adminRewardDesc');
+                    if (u) u.value = '';
+                    if (p) p.value = '';
+                    if (x) x.value = '';
+                    if (d) d.value = '';
+                }
+            } finally {
+                grantBtn.disabled = false;
+            }
+        });
+    }
+
+    const setBalanceBtn = document.getElementById('adminSetBalanceBtn');
+    if (setBalanceBtn) {
+        setBalanceBtn.addEventListener('click', async () => {
+            setBalanceBtn.disabled = true;
+            try {
+                const val = parseFloat(document.getElementById('adminSetBalance')?.value || '');
+                if (isNaN(val)) {
+                    showNotification('Некорректное значение', 'error');
+                    return;
+                }
+
+                const difference = val - appState.totalPoints;
+                appState.totalPoints = val;
+                appState.history.unshift({
+                    description: 'Админ: изменение баланса на ' + difference + ' pts',
+                    points: Math.abs(difference),
+                    date: new Date().toISOString(),
+                    type: 'admin'
+                });
+
+                updatePointsDisplay();
+                renderHistory();
+                await saveToSupabase();
+                showNotification('ბალანსი შეიცვალა ' + val + ' pts', 'success');
+                renderAdminPanel();
+            } finally {
+                setBalanceBtn.disabled = false;
+            }
+        });
+    }
+
+    const tableEl = document.getElementById('adminUsersTable');
+    const hintEl = document.getElementById('adminUsersHint');
+
+    const renderUsersTable = (rows) => {
+        if (!tableEl) return;
+        if (!Array.isArray(rows) || rows.length === 0) {
+            tableEl.innerHTML = '<div style="padding:12px; color:#666;">Нет данных. Нажми "Обновить".</div>';
+            return;
+        }
+
+        const header = `
+            <div style="display:grid; grid-template-columns: 1.2fr 2.2fr 0.7fr 0.9fr 0.9fr 0.6fr; gap:10px; padding:10px 12px; background:#f6f7fb; font-weight:700; font-size:12px;">
+                <div>Ник (твой)</div>
+                <div>user_id</div>
+                <div>LVL</div>
+                <div>XP</div>
+                <div>PTS</div>
+                <div></div>
+            </div>
+        `;
+
+        const body = rows.map((u) => {
+            const uid = u.user_id;
+            const alias = u.alias || '';
+            const pendingMeta = adminPendingOverview.get(String(uid));
+            const pendingCount = pendingMeta ? (pendingMeta.pendingCount || 0) : 0;
+            const lvl = typeof u.level === 'number' ? u.level : (parseInt(u.level, 10) || 1);
+            const xp = typeof u.total_xp === 'number' ? u.total_xp : (parseInt(u.total_xp, 10) || 0);
+            const pts = typeof u.points_balance === 'number' ? u.points_balance : (parseInt(u.points_balance, 10) || 0);
+
+            return `
+                <div class="admin-user-row" data-user-id="${uid}" style="display:grid; grid-template-columns: 1.2fr 2.2fr 0.7fr 0.9fr 0.9fr 0.6fr; gap:10px; padding:10px 12px; border-top:1px solid rgba(0,0,0,0.06); align-items:center; background:${pendingCount > 0 ? 'rgba(255,59,48,0.08)' : 'transparent'};">
+                    <div><input class="admin-alias-input" data-user-id="${uid}" value="${alias.replaceAll('"','&quot;')}" placeholder="(ник)" style="width:100%; padding:8px; border:1px solid #ddd; border-radius:10px;" /></div>
+                    <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size:12px; word-break:break-all;">${uid}</div>
+                    <div>${lvl}</div>
+                    <div>${xp}</div>
+                    <div>${pts}${pendingCount > 0 ? ` <span style="margin-left:6px; background:#ff3b30; color:#fff; padding:2px 6px; border-radius:999px; font-weight:800; font-size:11px;">NEW ${pendingCount}</span>` : ''}</div>
+                    <div style="display:flex; gap:6px; justify-content:flex-end;">
+                        <button class="admin-save-alias" data-user-id="${uid}" style="padding:8px 10px; background:#667eea; color:#fff; border:none; border-radius:10px; cursor:pointer;">Сохранить</button>
+                        <button class="admin-pick-user" data-user-id="${uid}" style="padding:8px 10px; background:#111; color:#fff; border:none; border-radius:10px; cursor:pointer;">Выбрать</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        tableEl.innerHTML = header + body;
+
+        tableEl.querySelectorAll('.admin-pick-user').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const uid = btn.getAttribute('data-user-id');
+                const input = document.getElementById('adminRewardUserId');
+                if (input) input.value = uid;
+                showNotification('user_id подставлен в форму награды', 'success');
+            });
+        });
+
+        tableEl.querySelectorAll('.admin-save-alias').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+                const uid = btn.getAttribute('data-user-id');
+                const input = tableEl.querySelector(`.admin-alias-input[data-user-id="${uid}"]`);
+                const alias = input ? input.value : '';
+                btn.disabled = true;
+                try {
+                    const ok = await setUserAlias(uid, alias);
+                    if (ok) {
+                        showNotification('Ник сохранён', 'success');
+                    }
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+        });
+    };
+
+    const refreshBtn = document.getElementById('adminRefreshUsersBtn');
+    if (refreshBtn) {
+        refreshBtn.addEventListener('click', async () => {
+            refreshBtn.disabled = true;
+            try {
+                const rows = await fetchUsersOverview();
+                adminUsersOverview = rows;
+                renderUsersTable(rows);
+                if (hintEl) {
+                    hintEl.textContent = rows.length ? 'Подсказка: нажми "Выбрать" чтобы подставить user_id в форму выше.' : 'Если список не грузится — нужен SQL с RPC get_users_overview + set_user_alias.';
+                }
+            } finally {
+                refreshBtn.disabled = false;
+            }
+        });
+    }
+
+    const pendingEl = document.getElementById('adminPendingTasks');
+    const renderPendingTasks = (rows) => {
+        if (!pendingEl) return;
+        if (!adminSelectedUserId) {
+            pendingEl.innerHTML = '<div style="padding:12px; color:#666;">Выбери пользователя сверху.</div>';
+            return;
+        }
+        if (!Array.isArray(rows) || rows.length === 0) {
+            pendingEl.innerHTML = '<div style="padding:12px; color:#666;">Нет задач на проверке для выбранного пользователя.</div>';
+            return;
+        }
+
+        pendingEl.innerHTML = rows.map((t) => {
+            const title = `${t.task_name} x${t.count}`;
+            const meta = `+${t.points} pts, +${t.xp} XP${t.bonus ? ' (' + t.bonus + ')' : ''}`;
+            return `
+                <div style="display:flex; gap:10px; align-items:flex-start; justify-content:space-between; padding:12px; border-top:1px solid rgba(0,0,0,0.06);">
+                    <div style="flex:1;">
+                        <div style="font-weight:800; color:#111;">${title}</div>
+                        <div style="color:#666; font-size:12px; margin-top:2px;">${meta}</div>
+                        <input class="admin-task-comment" data-pending-id="${t.id}" placeholder="Комментарий (необязательно)" style="margin-top:8px; width:100%; padding:8px; border:1px solid #ddd; border-radius:10px;" />
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:8px;">
+                        <button class="admin-approve-task" data-pending-id="${t.id}" style="padding:8px 10px; background:#34c759; color:#fff; border:none; border-radius:10px; cursor:pointer; font-weight:800;">Approve</button>
+                        <button class="admin-reject-task" data-pending-id="${t.id}" style="padding:8px 10px; background:#ff3b30; color:#fff; border:none; border-radius:10px; cursor:pointer; font-weight:800;">Reject</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        pendingEl.querySelectorAll('.admin-approve-task').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+                const id = btn.getAttribute('data-pending-id');
+                const input = pendingEl.querySelector(`.admin-task-comment[data-pending-id="${id}"]`);
+                const comment = input ? input.value : '';
+                btn.disabled = true;
+                try {
+                    const ok = await adminApprovePendingTask(id, comment);
+                    if (ok) {
+                        showNotification('Подтверждено', 'success');
+                        await refreshAdminPendingOverview();
+                        const rows = await fetchPendingTasksForUser(adminSelectedUserId);
+                        renderPendingTasks(rows);
+                    }
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+        });
+
+        pendingEl.querySelectorAll('.admin-reject-task').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+                const id = btn.getAttribute('data-pending-id');
+                const input = pendingEl.querySelector(`.admin-task-comment[data-pending-id="${id}"]`);
+                const comment = input ? input.value : '';
+                btn.disabled = true;
+                try {
+                    const ok = await adminRejectPendingTask(id, comment);
+                    if (ok) {
+                        showNotification('Отклонено', 'success');
+                        await refreshAdminPendingOverview();
+                        const rows = await fetchPendingTasksForUser(adminSelectedUserId);
+                        renderPendingTasks(rows);
+                    }
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+        });
+    };
+
+    const pendingUsersBtns = adminContent.querySelectorAll('.admin-pending-user');
+    pendingUsersBtns.forEach((b) => {
+        b.addEventListener('click', async () => {
+            adminSelectedUserId = b.getAttribute('data-user-id');
+            const rows = await fetchPendingTasksForUser(adminSelectedUserId);
+            renderPendingTasks(rows);
+            renderAdminPanel();
+        });
+    });
+
+    const refreshPendingBtn = document.getElementById('adminRefreshPendingBtn');
+    if (refreshPendingBtn) {
+        refreshPendingBtn.addEventListener('click', async () => {
+            refreshPendingBtn.disabled = true;
+            try {
+                await refreshAdminPendingOverview();
+                if (adminSelectedUserId) {
+                    const rows = await fetchPendingTasksForUser(adminSelectedUserId);
+                    renderPendingTasks(rows);
+                }
+            } finally {
+                refreshPendingBtn.disabled = false;
+            }
+        });
+    }
+
+    if (adminSelectedUserId) {
+        fetchPendingTasksForUser(adminSelectedUserId).then(renderPendingTasks);
+    } else {
+        renderPendingTasks([]);
+    }
+
+    renderUsersTable(adminUsersOverview);
+    if (hintEl && (!adminUsersOverview || adminUsersOverview.length === 0)) {
+        hintEl.textContent = 'Если список не грузится — нужен SQL с RPC get_users_overview + set_user_alias.';
     }
 }
 

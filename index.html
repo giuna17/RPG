@@ -114,8 +114,22 @@
     <div class="container">
         <header>
             <div class="header-content">
-                <h1><i class="fas fa-coins"></i> ქულების ტრეკერი</h1>
+                <h1 id="appTitle"><i class="fas fa-coins"></i> ქულების ტრეკერი</h1>
                 <div class="user-section" style="display: none;">
+                    <div class="rpg-stats">
+                        <div class="level-display">
+                            <span class="level-label">დონე:</span>
+                            <span class="level-amount" id="userLevel">1</span>
+                        </div>
+                        <div class="xp-progress">
+                            <div class="xp-bar">
+                                <div class="xp-fill" id="xpFill"></div>
+                            </div>
+                            <div class="xp-text">
+                                <span id="currentXP">0</span> / <span id="nextLevelXP">100</span> XP
+                            </div>
+                        </div>
+                    </div>
                     <div class="points-display">
                         <span class="points-label">ბალანსი:</span>
                         <span class="points-amount" id="totalPoints">0</span>
@@ -136,6 +150,7 @@
             <button class="tab-btn" data-tab="shop"><i class="fas fa-shopping-cart"></i> Магазин</button>
             <button class="tab-btn" data-tab="admin"><i class="fas fa-cog"></i> ადმინ პანელი</button>
             <button class="tab-btn" data-tab="history"><i class="fas fa-history"></i> История</button>
+            <button class="tab-btn" data-tab="achievements"><i class="fas fa-trophy"></i> 🏆 Достижения</button>
         </nav>
 
         <main>
@@ -147,6 +162,10 @@
                         <button id="x2Button" class="x2-button" onclick="activateX2Button()">
                             <span class="x2-icon">🔥</span>
                             <span class="x2-text">გააქტიურე X2</span>
+                        </button>
+                        <button id="spinButton" class="x2-button" style="margin-left:10px; background:#ffb300;" type="button">
+                            <span class="x2-icon">🎡</span>
+                            <span class="x2-text">იღბლიანი ბორბალი</span>
                         </button>
                     </div>
                 </div>
@@ -182,6 +201,14 @@
                 <h2>История достижений</h2>
                 <div id="historyContent">
                     <!-- История будет загружена из script.js -->
+                </div>
+            </div>
+
+            <!-- Таб с достижениями -->
+            <div class="tab-content" id="achievements-tab">
+                <h2>🏆 Достижения</h2>
+                <div class="achievements-grid" id="achievementsGrid">
+                    <!-- Достижения будут загружены из script.js -->
                 </div>
             </div>
         </main>
