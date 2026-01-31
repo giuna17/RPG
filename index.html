@@ -36,7 +36,7 @@
                     const loginLink = document.getElementById('loginLink');
                     const userSection = document.querySelector('.user-section');
                     
-                    if (userEmail) userEmail.textContent = session.user.email || 'Пользователь';
+                    if (userEmail) userEmail.textContent = session.user.email || 'მომხმარებელი';
                     if (logoutBtn) logoutBtn.style.display = 'block';
                     if (loginLink) loginLink.style.display = 'none';
                     if (userSection) userSection.style.display = 'flex';
@@ -52,7 +52,7 @@
                                 }
                             } catch (error) {
                                 console.error('Logout error:', error);
-                                alert('Ошибка при выходе из системы');
+                                alert('სისტემიდან გასვლის შეცდომა');
                             }
                         });
                     }
@@ -147,10 +147,10 @@
 
         <nav class="tab-navigation">
             <button class="tab-btn active" data-tab="daily"><i class="fas fa-calendar-day"></i> დღეს</button>
-            <button class="tab-btn" data-tab="shop"><i class="fas fa-shopping-cart"></i> Магазин</button>
+            <button class="tab-btn" data-tab="shop"><i class="fas fa-shopping-cart"></i> მაღაზია</button>
             <button class="tab-btn" data-tab="admin"><i class="fas fa-cog"></i> ადმინ პანელი</button>
-            <button class="tab-btn" data-tab="history"><i class="fas fa-history"></i> История</button>
-            <button class="tab-btn" data-tab="achievements"><i class="fas fa-trophy"></i> 🏆 Достижения</button>
+            <button class="tab-btn" data-tab="history"><i class="fas fa-history"></i> ისტორია</button>
+            <button class="tab-btn" data-tab="achievements"><i class="fas fa-trophy"></i> 🏆 მიღწევები</button>
         </nav>
 
         <main>
@@ -167,6 +167,7 @@
                             <span class="x2-icon">🎡</span>
                             <span class="x2-text">იღბლიანი ბორბალი</span>
                         </button>
+                        <div id="streakStatus" class="x2-button" style="margin-left:10px; background:#7c4dff; cursor:default;" role="status"></div>
                     </div>
                 </div>
                 <div class="daily-tasks" id="dailyTasks">
@@ -176,7 +177,7 @@
 
             <!-- Таб с магазином -->
             <div class="tab-content" id="shop-tab">
-                <h2>Магазин поинтов</h2>
+                <h2>ქულების მაღაზია</h2>
                 <div class="shop-grid" id="shopGrid">
                     <!-- Товары будут загружены из script.js -->
                 </div>
@@ -198,7 +199,7 @@
 
             <!-- Таб с историей -->
             <div class="tab-content" id="history-tab">
-                <h2>История достижений</h2>
+                <h2>ისტორია</h2>
                 <div id="historyContent">
                     <!-- История будет загружена из script.js -->
                 </div>
@@ -206,7 +207,7 @@
 
             <!-- Таб с достижениями -->
             <div class="tab-content" id="achievements-tab">
-                <h2>🏆 Достижения</h2>
+                <h2>🏆 მიღწევები</h2>
                 <div class="achievements-grid" id="achievementsGrid">
                     <!-- Достижения будут загружены из script.js -->
                 </div>
@@ -223,8 +224,8 @@
             </div>
             <div class="modal-body">
                 <div class="modal-item-info">
-                    <h4 id="modalItemName">Название товара</h4>
-                    <p id="modalItemDescription">Описание товара</p>
+                    <h4 id="modalItemName">პროდუქტის დასახელება</h4>
+                    <p id="modalItemDescription">პროდუქტის აღწერა</p>
                     <div class="modal-price">
                         <span id="modalItemPrice">0</span> pts
                     </div>

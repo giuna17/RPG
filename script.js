@@ -83,14 +83,15 @@ function buildGeorgianCompliments() {
         'შენ ბუნებრივად ლამაზი ხარ',
         'შენ საოცრად გონიერად ფიქრობ',
         'შენ შთამაგონებელი ხარ',
-        'შენთან ყველაფერი შესაძლებელია'
+        'შენთან ყველაფერი შესაძლებელია',
+        'შენ მშვიდი ძალა გაქვს',
+        'შენ საოცრად სასიამოვნო ხარ',
+        'შენ ძალიან თბილი ადამიანი ხარ',
+        'შენ ძალიან მაგარი ხარ'
     ];
 
     const starts = [
-        'შენ',
-        'ყოველთვის შენ',
-        'ნამდვილად შენ',
-        'უდაოდ შენ'
+        'შენ'
     ];
 
     const adjectives = [
@@ -104,8 +105,6 @@ function buildGeorgianCompliments() {
         'კეთილი',
         'ბრწყინვალე',
         'მომხიბვლელი',
-        'ფანტასტიკური',
-        'სუპერ',
         'შეუდარებელი'
     ];
 
@@ -113,9 +112,7 @@ function buildGeorgianCompliments() {
         'ხარ',
         'ხარ, და ეს იგრძნობა',
         'ხარ — და ეს მშვენიერია',
-        'ხარ, უბრალოდ ვაუ',
-        'ხარ და ყველას აძლიერებ',
-        'ხარ და სამყაროს უხარია'
+        'ხარ და ყველას აძლიერებ'
     ];
 
     const out = fixed.slice();
@@ -183,6 +180,68 @@ function countApprovedTasksToday() {
         typeof e.date === 'string' &&
         e.date.startsWith(today)
     ).length;
+}
+
+function countApprovedTasksOnDate(isoDate) {
+    if (!isoDate) return 0;
+    if (!Array.isArray(appState.history)) return 0;
+    return appState.history.filter(e =>
+        e &&
+        e.type === 'task' &&
+        (e.adminApproved === true || e.adminApproved === 'true') &&
+        typeof e.date === 'string' &&
+        e.date.startsWith(isoDate)
+    ).length;
+}
+
+function getIsoDateDaysAgo(daysAgo) {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - (Number(daysAgo) || 0));
+    return d.toISOString().split('T')[0];
+}
+
+async function maybeGrantLvl3StreakReward() {
+    const lvl = Number(appState.level) || 1;
+    if (lvl < 3) return;
+
+    if (!appState.dailyData || typeof appState.dailyData !== 'object') {
+        appState.dailyData = { tasks: {} };
+    }
+    if (!appState.dailyData.passives || typeof appState.dailyData.passives !== 'object') {
+        appState.dailyData.passives = {};
+    }
+
+    const d0 = getIsoDateDaysAgo(0);
+    const d1 = getIsoDateDaysAgo(1);
+    const d2 = getIsoDateDaysAgo(2);
+
+    const lastAwardDate = appState.dailyData.passives.lvl3StreakLastAwardDate;
+    if (lastAwardDate === d0 || lastAwardDate === d1 || lastAwardDate === d2) return;
+
+    const ok0 = countApprovedTasksOnDate(d0) >= 3;
+    const ok1 = countApprovedTasksOnDate(d1) >= 3;
+    const ok2 = countApprovedTasksOnDate(d2) >= 3;
+    if (!(ok0 && ok1 && ok2)) return;
+
+    appState.dailyData.passives.lvl3StreakLastAwardDate = d0;
+
+    appState.totalPoints = Math.round(Number(appState.totalPoints) || 0);
+    appState.totalPoints += 10;
+
+    appState.history.unshift({
+        description: 'ბონუსი: 3 დავალება 3 დღე ზედიზედ',
+        points: 10,
+        date: new Date().toISOString(),
+        type: 'bonus',
+        bonus: 'lvl3_streak'
+    });
+
+    updatePointsDisplay();
+    await addXP(200, 'lvl3_streak');
+    showNotification('ბონუსი: +10 pts და +200 XP', 'success');
+
+    updateStreakStatus();
 }
 
 function getSpinCooldownMs() {
@@ -440,13 +499,13 @@ async function submitTaskForReview(payload) {
             if (!isMissingRpcError(error)) {
                 console.error('Ошибка RPC submit_task_for_review:', error);
             }
-            showNotification('Не удалось отправить на проверку', 'error');
+            showNotification('შემოწმებაზე გაგზავნა ვერ მოხერხდა', 'error');
             return null;
         }
         return data;
     } catch (e) {
         console.error('Ошибка вызова RPC submit_task_for_review:', e);
-        showNotification('Не удалось отправить на проверку', 'error');
+        showNotification('შემოწმებაზე გაგზავნა ვერ მოხერხდა', 'error');
         return null;
     }
 }
@@ -460,17 +519,17 @@ async function cancelPendingTask(pendingTaskId) {
             if (!isMissingRpcError(error)) {
                 console.error('Ошибка RPC cancel_pending_task:', error);
             }
-            showNotification('Не удалось отменить запрос', 'error');
+            showNotification('მოთხოვნის გაუქმება ვერ მოხერხდა', 'error');
             return false;
         }
         if (data && data.success === false) {
-            showNotification('Не удалось отменить запрос', 'error');
+            showNotification('მოთხოვნის გაუქმება ვერ მოხერხდა', 'error');
             return false;
         }
         return true;
     } catch (e) {
         console.error('Ошибка вызова RPC cancel_pending_task:', e);
-        showNotification('Не удалось отменить запрос', 'error');
+        showNotification('მოთხოვნის გაუქმება ვერ მოხერხდა', 'error');
         return false;
     }
 }
@@ -528,17 +587,17 @@ async function adminApprovePendingTask(pendingTaskId, comment) {
             if (!isMissingRpcError(error)) {
                 console.error('Ошибка RPC admin_approve_task:', error);
             }
-            showNotification('Не удалось подтвердить', 'error');
+            showNotification('დადასტურება ვერ მოხერხდა', 'error');
             return false;
         }
         if (data && data.success === false) {
-            showNotification('Не удалось подтвердить', 'error');
+            showNotification('დადასტურება ვერ მოხერხდა', 'error');
             return false;
         }
         return true;
     } catch (e) {
         console.error('Ошибка вызова RPC admin_approve_task:', e);
-        showNotification('Не удалось подтвердить', 'error');
+        showNotification('დადასტურება ვერ მოხერხდა', 'error');
         return false;
     }
 }
@@ -554,17 +613,17 @@ async function adminRejectPendingTask(pendingTaskId, comment) {
             if (!isMissingRpcError(error)) {
                 console.error('Ошибка RPC admin_reject_task:', error);
             }
-            showNotification('Не удалось отклонить', 'error');
+            showNotification('უარყოფა ვერ მოხერხდა', 'error');
             return false;
         }
         if (data && data.success === false) {
-            showNotification('Не удалось отклонить', 'error');
+            showNotification('უარყოფა ვერ მოხერხდა', 'error');
             return false;
         }
         return true;
     } catch (e) {
         console.error('Ошибка вызова RPC admin_reject_task:', e);
-        showNotification('Не удалось отклонить', 'error');
+        showNotification('უარყოფა ვერ მოხერხდა', 'error');
         return false;
     }
 }
@@ -584,8 +643,8 @@ async function grantPendingRewardToUser(targetUserId, points, xp, description) {
     const { success, session } = await window.authAPI.getSession();
     if (!success || !session) return false;
 
-    if (session.user.email !== ADMIN_EMAIL) {
-        showNotification('Нет прав админа', 'error');
+    if (!isAdminEmail(session.user.email)) {
+        showNotification('ადმინის წვდომა არ გაქვს', 'error');
         return false;
     }
 
@@ -608,15 +667,17 @@ async function grantPendingRewardToUser(targetUserId, points, xp, description) {
             });
 
         if (!rpcError) {
-            showNotification('Награда отправлена пользователю', 'success');
+            showNotification('ჯილდო გაიგზავნა მომხმარებელთან', 'success');
             return true;
         }
 
         if (!isMissingRpcError(rpcError)) {
             console.error('Ошибка RPC grant_pending_reward:', rpcError, rpcData);
-            showNotification('Не удалось отправить награду (RPC)', 'error');
+            showNotification('ჯილდოს გაგზავნა ვერ მოხერხდა (RPC)', 'error');
             return false;
         }
+
+        showNotification('სერვერზე აკლია grant_pending_reward RPC', 'error');
     } catch (e) {
         console.error('Ошибка вызова RPC grant_pending_reward:', e);
     }
@@ -629,7 +690,7 @@ async function grantPendingRewardToUser(targetUserId, points, xp, description) {
 
     if (readError) {
         console.error('Ошибка чтения user_data для награды:', readError);
-        showNotification('Не удалось найти пользователя или нет доступа', 'error');
+        showNotification('მომხმარებელი ვერ მოიძებნა ან წვდომა არ გაქვს', 'error');
         return false;
     }
 
@@ -644,11 +705,11 @@ async function grantPendingRewardToUser(targetUserId, points, xp, description) {
 
     if (writeError) {
         console.error('Ошибка выдачи награды (update чужой строки):', writeError);
-        showNotification('Не получилось выдать награду (RLS). Нужна серверная функция/RPC.', 'error');
+        showNotification('ჯილდოს გაცემა ვერ მოხერხდა (RLS). საჭიროა სერვერული ფუნქცია/RPC.', 'error');
         return false;
     }
 
-    showNotification('Награда отправлена пользователю', 'success');
+    showNotification('ჯილდო გაიგზავნა მომხმარებელთან', 'success');
     return true;
 }
 
@@ -685,13 +746,13 @@ function showPendingRewardsModal() {
      box.style.boxShadow = '0 18px 40px rgba(0,0,0,0.35)';
 
      box.innerHTML = `
-         <h2 style="margin:0 0 10px 0; color:#764ba2;">🎁 Поздравляю!</h2>
-         <p style="margin:0 0 10px 0; color:#333; font-weight:600;">Вы получили награду:</p>
+         <h2 style="margin:0 0 10px 0; color:#764ba2;">🎁 გილოცავ!</h2>
+         <p style="margin:0 0 10px 0; color:#333; font-weight:600;">შენ მიიღე ჯილდო:</p>
          <div style="margin: 10px 0; padding: 12px; background:#f8f9ff; border:1px solid #e6e8ff; border-radius: 12px;">
              <div style="font-weight:800; color:#222; margin-bottom:6px;">+${reward.points} pts, +${reward.xp} XP</div>
              <div style="color:#555;">${reward.description || ''}</div>
          </div>
-         <button id="claimPendingRewardBtn" class="claim-button">Получить</button>
+         <button id="claimPendingRewardBtn" class="claim-button">მიღება</button>
      `;
 
      modal.appendChild(box);
@@ -724,7 +785,7 @@ function showPendingRewardsModal() {
      }
 
      appState.history.unshift({
-         description: `Награда от админа: ${reward.description || ''}`,
+         description: `ადმინის ჯილდო: ${reward.description || ''}`,
          points: Math.abs(Number(reward.points) || 0),
          date: new Date().toISOString(),
          type: 'admin'
@@ -756,6 +817,18 @@ Object.values(taskCategories).forEach(category => {
  let adminPendingOverview = new Map();
  let adminSelectedUserId = null;
  let adminPendingPollTimer = null;
+ let adminFormHasFocus = false;
+ let adminFormDraft = {
+     rewardUserId: '',
+     rewardPoints: '',
+     rewardXp: '',
+     rewardDesc: '',
+     setBalance: ''
+ };
+
+ function isAdminEmail(email) {
+     return String(email || '').trim().toLowerCase() === String(ADMIN_EMAIL).trim().toLowerCase();
+ }
 
  function isMissingRpcError(error) {
      if (!error) return false;
@@ -905,7 +978,7 @@ async function refreshAdminPendingOverview() {
     setAdminNewBadge(total);
 
     const activeTab = document.querySelector('.tab-content.active');
-    if (activeTab && activeTab.id === 'admin-tab') {
+    if (activeTab && activeTab.id === 'admin-tab' && !adminFormHasFocus) {
         renderAdminPanel();
     }
 }
@@ -938,28 +1011,53 @@ async function setUserAlias(targetUserId, alias) {
             if (!isMissingRpcError(error)) {
                 console.error('Ошибка RPC set_user_alias:', error);
             }
-            showNotification('Не удалось сохранить ник (RPC)', 'error');
+            showNotification('ნიკის შენახვა ვერ მოხერხდა (RPC)', 'error');
             return false;
         }
         return true;
     } catch (e) {
         console.error('Ошибка вызова RPC set_user_alias:', e);
-        showNotification('Не удалось сохранить ник (RPC)', 'error');
+        showNotification('ნიკის შენახვა ვერ მოხერხდა (RPC)', 'error');
         return false;
     }
 }
 
 // ТОВАРЫ МАГАЗИНА С ЛИМИТАМИ
 const shopItems = [
-    { id: 'metro', name: 'Metro', price: 8, limit: '1/week', type: 'weekly', max: 1 },
-    { id: 'vr', name: 'VR 20 min', price: 5, limit: '10/day', type: 'daily', max: 10 },
-    { id: 'new_game', name: 'New Game', price: 20, limit: 'unlimited', type: 'none' },
-    { id: 'red_bull', name: 'Red Bull', price: 20, limit: '1/day', type: 'daily', max: 1 },
-    { id: 'movie', name: 'Any movie together', price: 15, limit: '2/week', type: 'weekly', max: 2 },
-    { id: 'money_temu', name: '5 GEL на Temu', price: 50, limit: '1/week', type: 'weekly', max: 1 },
-    { id: 'meal', name: 'Get meal', price: 10, limit: '2/day', type: 'daily', max: 2 },
-    { id: 'day_off', name: 'Day Off', price: 150, limit: 'unlimited', type: 'none' }
+    { id: 'metro', name: 'Metro', price: 8, limit: '1/week', type: 'weekly', max: 1, minLevel: 1, oneTime: false },
+    { id: 'vr', name: 'VR 20 min', price: 5, limit: '10/day', type: 'daily', max: 10, minLevel: 1, oneTime: false },
+    { id: 'meal', name: 'Get meal', price: 10, limit: '2/day', type: 'daily', max: 2, minLevel: 1, oneTime: false },
+    { id: 'movie', name: 'Any movie together', price: 15, limit: '2/week', type: 'weekly', max: 2, minLevel: 1, oneTime: false },
+    { id: 'new_game', name: 'New Game', price: 20, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
+    { id: 'red_bull', name: 'Red Bull', price: 20, limit: '1/day', type: 'daily', max: 1, minLevel: 1, oneTime: false },
+    { id: 'money_temu', name: '5 GEL на Temu', price: 50, limit: '1/week', type: 'weekly', max: 1, minLevel: 1, oneTime: false },
+    { id: 'day_off', name: 'Day Off', price: 150, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
+    { id: 'admin_hour', name: 'Админ на час', price: 100, limit: 'unlimited', type: 'none', minLevel: 5, oneTime: true },
+    { id: 'butler_breakfast', name: 'Обед и кофе в кровати от дворецкого', price: 60, limit: 'unlimited', type: 'none', minLevel: 5, oneTime: true }
 ];
+
+function getShopPurchasedMap() {
+    if (!appState.dailyData || typeof appState.dailyData !== 'object') {
+        appState.dailyData = { tasks: {} };
+    }
+    if (!appState.dailyData.shop || typeof appState.dailyData.shop !== 'object') {
+        appState.dailyData.shop = {};
+    }
+    if (!appState.dailyData.shop.purchased || typeof appState.dailyData.shop.purchased !== 'object') {
+        appState.dailyData.shop.purchased = {};
+    }
+    return appState.dailyData.shop.purchased;
+}
+
+function isShopItemPurchased(itemId) {
+    const purchased = getShopPurchasedMap();
+    return purchased[itemId] === true;
+}
+
+function markShopItemPurchased(itemId) {
+    const purchased = getShopPurchasedMap();
+    purchased[itemId] = true;
+}
 
 // --- RPG-СИСТЕМА УРОВНЕЙ И ОПЫТА ---
 
@@ -1225,8 +1323,11 @@ async function checkTaskAchievements() {
 
 // Проверка достижений при уровне
 async function checkLevelAchievements(level) {
-    if (level === 5) {
-        await addAchievement('level_5', 'Опытный игрок', 'Достигните 5 уровня', '🏆');
+    if (level === 5 || level === 10) {
+        const activeTab = document.querySelector('.tab-content.active');
+        if (activeTab && activeTab.id === 'achievements-tab') {
+            renderAchievements();
+        }
     }
 }
 
@@ -1674,6 +1775,7 @@ function activateX2Button() {
         appState.x2ButtonTaskId = null;
         renderDailyTasks();
         updateX2Button();
+        updateStreakStatus();
         return;
     }
     
@@ -1683,7 +1785,7 @@ function activateX2Button() {
         console.log('❌ Нет ежедневного бонуса на сегодня!');
         generateDailyBonus();
         if (!appState.dailyBonusId || appState.dailyBonusDate !== today) {
-            showNotification('Сначала нужно получить ежедневный бонус', 'error');
+            showNotification('ჯერ მიიღე დღიური ბონუსი', 'error');
             return;
         }
     }
@@ -1697,7 +1799,7 @@ function activateX2Button() {
         generateDailyBonus();
         const retryTask = tasks.find(t => t.id === appState.dailyBonusId);
         if (!retryTask) {
-            showNotification('Бонусная задача не найдена', 'error');
+            showNotification('ბონუსის დავალება ვერ მოიძებნა', 'error');
             return;
         }
     }
@@ -1713,7 +1815,7 @@ function activateX2Button() {
         const retryTask = tasks.find(t => t.id === appState.dailyBonusId);
         const retryLimit = retryTask ? checkLimits(retryTask) : { canComplete: false };
         if (!retryTask || !retryLimit.canComplete) {
-            showNotification('Бонусная задача недоступна', 'error');
+            showNotification('ბონუსის დავალება არ არის ხელმისაწვდომი', 'error');
             return;
         }
     }
@@ -1727,11 +1829,12 @@ function activateX2Button() {
     console.log('✅ X2 активирован для задачи:', finalBonusTask ? finalBonusTask.name : appState.dailyBonusId);
     
     // Показываем уведомление
-    showNotification(`🔥 X2 активирован`, 'success');
+    showNotification('🔥 X2 გააქტიურდა', 'success');
     
     // Обновляем интерфейс
     renderDailyTasks();
     updateX2Button();
+    updateStreakStatus();
 }
 
 // Функция для очистки неверного бонуса
@@ -1749,6 +1852,7 @@ window.fixBonus = function() {
         console.log('✅ Бонус очищен!');
         renderDailyTasks();
         updateX2Button();
+        updateStreakStatus();
     } else {
         console.log('✅ Бонус корректен');
     }
@@ -2091,9 +2195,9 @@ function checkPurchaseLimits(item) {
 
 // Получение текста о лимите покупок
 function getPurchaseLimitText(limitInfo) {
-    if (limitInfo.period === 'unlimited') return 'Безлимитно';
-    if (limitInfo.period === 'day') return `Осталось: ${limitInfo.remaining}/${limitInfo.maxCount} сегодня`;
-    if (limitInfo.period === 'week') return `Осталось: ${limitInfo.remaining}/${limitInfo.maxCount} на неделе`;
+    if (limitInfo.period === 'unlimited') return 'ულიმიტო';
+    if (limitInfo.period === 'day') return `დარჩენილია: ${limitInfo.remaining}/${limitInfo.maxCount} დღეს`;
+    if (limitInfo.period === 'week') return `დარჩენილია: ${limitInfo.remaining}/${limitInfo.maxCount} კვირაში`;
     return '';
 }
 
@@ -2211,6 +2315,8 @@ async function loadFromSupabase() {
 
         // Загружаем pending tasks для статусов "⏳ На проверке"
         await refreshMyPendingTasks();
+
+        await maybeGrantLvl3StreakReward();
         
         // Если мы на вкладке достижений, рендерим их
         if (document.querySelector('.tab-content.active').id === 'achievements-tab') {
@@ -2261,13 +2367,13 @@ function renderAchievements() {
                 <p>${achievement.description}</p>
                 <div class="achievement-reward">
                     <span class="xp-reward">+${achievement.xp} XP</span>
-                    <span class="points-reward">+${achievement.points} points</span>
+                    <span class="points-reward">+${achievement.points} pts</span>
                 </div>
                 ${isEarned ? 
-                    '<div class="achievement-badge">Earned</div>' : 
+                    '<div class="achievement-badge">მიღებულია</div>' : 
                     isClaimable ? 
-                        '<button class="claim-button" data-achievement-id="' + achievement.id + '">Claim Reward</button>' :
-                        '<div class="achievement-progress">In Progress</div>'
+                        '<button class="claim-button" data-achievement-id="' + achievement.id + '">მიღება</button>' :
+                        '<div class="achievement-progress">პროგრესი</div>'
                 }
             </div>
         `;
@@ -2299,6 +2405,10 @@ function checkIfAchievementClaimable(achievementId, taskCount, x2Count, userLeve
             return taskCount >= 10;
         case 'x2_collector':
             return x2Count >= 5;
+        case 'level_5':
+            return userLevel >= 5;
+        case 'level_10':
+            return userLevel >= 10;
         case 'level_20':
             return userLevel >= 20;
         case 'veteran':
@@ -2344,7 +2454,7 @@ async function claimAchievement(achievementId) {
             await saveToSupabase();
             
             // Показываем уведомление
-            showNotification(`Achievement unlocked: ${achievement.name}! +${achievement.xp} XP and ${achievement.points} points`, 'success');
+            showNotification(`მიღწევა გაიხსნა: ${achievement.name}! +${achievement.xp} XP და +${achievement.points} pts`, 'success');
             
             // Обновляем отображение достижений
             renderAchievements();
@@ -2362,96 +2472,112 @@ function getPredefinedAchievements() {
     return [
         {
             id: 'first_task',
-            name: 'First Steps',
-            description: 'Complete your first task',
+            name: 'პირველი ნაბიჯები',
+            description: 'შეასრულე პირველი დავალება',
             icon: '🎯',
             xp: 10,
             points: 5
         },
         {
             id: 'task_master',
-            name: 'Task Master',
-            description: 'Complete 10 tasks',
+            name: 'დავალებების ოსტატი',
+            description: 'შეასრულე 10 დავალება',
             icon: '⭐',
             xp: 100,
             points: 25
         },
         {
             id: 'x2_collector',
-            name: 'X2 Collector',
-            description: 'Use X2 bonus 5 times',
+            name: 'X2 კოლექციონერი',
+            description: 'გამოიყენე X2 ბონუსი 5-ჯერ',
             icon: '🔥',
             xp: 100,
             points: 25
         },
         {
+            id: 'level_5',
+            name: 'მიაღწიე 5 დონეს',
+            description: 'მიაღწიე 5 დონეს',
+            icon: '🏅',
+            xp: 100,
+            points: 50
+        },
+        {
+            id: 'level_10',
+            name: 'მიაღწიე 10 დონეს',
+            description: 'მიაღწიე 10 დონეს',
+            icon: '🏆',
+            xp: 250,
+            points: 100
+        },
+        {
             id: 'level_20',
-            name: 'Experienced Player',
-            description: 'Reach level 20',
+            name: 'გამოცდილი მოთამაშე',
+            description: 'მიაღწიე 20 დონეს',
             icon: '🏆',
             xp: 500,
             points: 200
         },
         {
             id: 'veteran',
-            name: 'Veteran',
-            description: 'Reach level 50',
+            name: 'ვეტერანი',
+            description: 'მიაღწიე 50 დონეს',
             icon: '🏅',
             xp: 1000,
             points: 300
         },
         {
             id: 'bank_manager',
-            name: 'Bank Manager',
-            description: 'Accumulate 1000 points in total',
+            name: 'ბანკის მენეჯერი',
+            description: 'დააგროვე ჯამში 1000 ქულა',
             icon: '💰',
             xp: 300,
             points: 100
         },
         {
             id: 'shopaholic',
-            name: 'Shopaholic',
-            description: 'Make 10 purchases in the shop',
+            name: 'შოპაჰოლიკი',
+            description: 'გააკეთე 10 შეძენა მაღაზიაში',
             icon: '🛍️',
             xp: 100,
             points: 50
         },
         {
             id: 'big_spender',
-            name: 'Big Spender',
-            description: 'Spend 1000 points in the shop',
+            name: 'დიდი მხარჯველი',
+            description: 'დახარჯე 1000 ქულა მაღაზიაში',
             icon: '💸',
             xp: 200,
             points: 100
         },
         {
             id: 'daily_streak',
-            name: 'Daily Streak',
-            description: 'Complete tasks for 7 days in a row',
+            name: 'დღიური სერია',
+            description: 'შეასრულე დავალებები 7 დღე ზედიზედ',
             icon: '🔥',
             xp: 150,
             points: 75
         },
         {
             id: 'early_bird',
-            name: 'Early Bird',
-            description: 'Complete a task before 9 AM',
+            name: 'ადრიანი ჩიტი',
+            description: 'შეასრულე დავალება 09:00-მდე',
             icon: '🌅',
             xp: 50,
             points: 25
         },
         {
             id: 'night_owl',
-            name: 'Night Owl',
-            description: 'Complete a task after 10 PM',
+            name: 'ღამის ბუ',
+            description: 'შეასრულე დავალება 22:00-ის შემდეგ',
             icon: '🌙',
             xp: 50,
             points: 25
         },
         {
             id: 'perfectionist',
-            name: 'Perfectionist',
-            description: 'Complete all daily tasks',
+            name: 'პერფექციონისტი',
+            description: 'შეასრულე ყველა დღიური დავალება',
             icon: '�',
             xp: 200,
             points: 100
@@ -2481,7 +2607,7 @@ function renderAchievements() {
 
     let achievementsHTML = `
         <div class="achievements-container">
-            <h2>Достижения</h2>
+            <h2>მიღწევები</h2>
             <div class="achievements-grid" id="achievementsGrid"></div>
         </div>
     `;
@@ -2508,13 +2634,13 @@ function renderAchievements() {
                 <p>${achievement.description}</p>
                 <div class="achievement-reward">
                     <span class="xp-reward">+${achievement.xp} XP</span>
-                    <span class="points-reward">+${achievement.points} points</span>
+                    <span class="points-reward">+${achievement.points} pts</span>
                 </div>
                 ${isEarned ?
-                    '<div class="achievement-badge">Earned</div>' :
+                    '<div class="achievement-badge">მიღებულია</div>' :
                     isClaimable ?
-                        '<button class="claim-button" data-achievement-id="' + achievement.id + '">Claim Reward</button>' :
-                        '<div class="achievement-progress">In Progress</div>'
+                        '<button class="claim-button" data-achievement-id="' + achievement.id + '">მიღება</button>' :
+                        '<div class="achievement-progress">პროგრესი</div>'
                 }
             </div>
         `;
@@ -2585,13 +2711,13 @@ async function handleTaskComplete(e) {
     
     if (!limitInfo.canComplete) {
         console.log('Лимит исчерпан!');
-        showNotification(`Лимит исчерпан! ${getLimitText(limitInfo)}`, 'error');
+        showNotification(`ლიმიტი ამოიწურა! ${getLimitText(limitInfo)}`, 'error');
         return;
     }
     
     if (count > limitInfo.remaining) {
         console.log('Превышен лимит!');
-        showNotification(`Превышен лимит! ${getLimitText(limitInfo)}`, 'error');
+        showNotification(`ლიმიტი გადაჭარბებულია! ${getLimitText(limitInfo)}`, 'error');
         return;
     }
 
@@ -2651,7 +2777,7 @@ async function handleTaskComplete(e) {
     });
 
     if (!submitResult || !submitResult.pending_task_id) {
-        showNotification('Не удалось отправить на проверку', 'error');
+        showNotification('შემოწმებაზე გაგზავნა ვერ მოხერხდა', 'error');
         taskExecution.status = 'error';
         appState.dailyData.tasks[task.id] = taskExecution;
         return;
@@ -2794,6 +2920,8 @@ function renderDailyTasks() {
     
     // Обновляем кнопку X2
     updateX2Button();
+
+    updateStreakStatus();
     
     // Добавляем обработчики для кнопок выполнения задач
     const taskButtons = dailyTasksContainer.querySelectorAll('.task-complete-btn');
@@ -2819,7 +2947,7 @@ function renderDailyTasks() {
                     }
                     await saveToSupabase();
                     renderDailyTasks();
-                    showNotification('Запрос отменён', 'success');
+                    showNotification('მოთხოვნა გაუქმებულია', 'success');
                 }
             } finally {
                 e.target.disabled = false;
@@ -2880,6 +3008,40 @@ function updateX2Button() {
     console.log('Кнопка X2 обновлена. Осталось использований:', remainingUses);
 }
 
+function updateStreakStatus() {
+    const el = document.getElementById('streakStatus');
+    if (!el) return;
+
+    const lvl = Number(appState.level) || 1;
+    if (lvl < 3) {
+        el.style.display = 'none';
+        return;
+    }
+
+    el.style.display = '';
+
+    const d0 = getIsoDateDaysAgo(0);
+    const d1 = getIsoDateDaysAgo(1);
+    const d2 = getIsoDateDaysAgo(2);
+    const lastAwardDate = appState.dailyData?.passives?.lvl3StreakLastAwardDate;
+    const cooldown = (lastAwardDate === d0 || lastAwardDate === d1 || lastAwardDate === d2);
+
+    const ok0 = countApprovedTasksOnDate(d0) >= 3;
+    const ok1 = countApprovedTasksOnDate(d1) >= 3;
+    const ok2 = countApprovedTasksOnDate(d2) >= 3;
+    const progress = ok0 ? (ok1 ? (ok2 ? 3 : 2) : 1) : 0;
+
+    if (cooldown) {
+        el.innerHTML = '<span class="x2-icon">🧠</span><span class="x2-text">ბაფი მიღებულია</span>';
+        el.title = 'ბონუსი უკვე მიღებულია ბოლო 3 დღეში';
+        el.style.opacity = '0.9';
+    } else {
+        el.innerHTML = '<span class="x2-icon">🧠</span><span class="x2-text">სერია ' + progress + '/3</span>';
+        el.title = 'მიიღე +10 pts და +200 XP: 3 დავალება დღეში 3 დღე ზედიზედ';
+        el.style.opacity = '1';
+    }
+}
+
 // Отрисовка истории
 function renderHistory() {
     const historyContent = document.getElementById('historyContent');
@@ -2892,7 +3054,7 @@ function renderHistory() {
     
     // Убедимся что appState.history это массив
     if (!appState.history || !Array.isArray(appState.history) || appState.history.length === 0) {
-        historyContent.innerHTML = '<p>История пуста</p>';
+        historyContent.innerHTML = '<p>ისტორია ცარიელია</p>';
         return;
     }
     
@@ -2923,11 +3085,11 @@ function renderHistory() {
         entryDiv.classList.add(colorClass);
         
         const date = new Date(entry.date);
-        const dateStr = date.toLocaleDateString('ru-RU');
-        const timeStr = date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        const dateStr = date.toLocaleDateString('ka-GE');
+        const timeStr = date.toLocaleTimeString('ka-GE', { hour: '2-digit', minute: '2-digit' });
         
         // Формируем описание
-        let description = entry.taskName || entry.description || 'Неизвестная операция';
+        let description = entry.taskName || entry.description || 'უცნობი ოპერაცია';
         
         entryDiv.innerHTML = '<div class="history-left"><span class="history-icon">' + icon + '</span><div class="history-info"><strong>' + description + '</strong><small>' + dateStr + ' ' + timeStr + '</small></div></div><div class="history-right"><span class="history-amount" style="color: ' + (colorClass === 'positive' ? '#28a745' : colorClass === 'purchase' ? '#dc3545' : colorClass === 'admin' ? '#6c757d' : '#ff6b6b') + '; font-weight: bold;">' + sign + entry.points + ' pts</span></div>';
         
@@ -2975,7 +3137,7 @@ function renderHistory() {
     
     // Убедимся что appState.history это массив
     if (!appState.history || !Array.isArray(appState.history) || appState.history.length === 0) {
-        historyContent.innerHTML = '<p>История пуста</p>';
+        historyContent.innerHTML = '<p>ისტორია ცარიელია</p>';
         return;
     }
     
@@ -3034,8 +3196,15 @@ function renderShop() {
     console.log('shopItems:', shopItems);
     shopGrid.innerHTML = '';
     
+    const userLevel = Number(appState.level) || 1;
+
     shopItems.forEach(item => {
         console.log('=== Рендер товара:', item.name, '===');
+
+        const minLevel = Math.max(1, Number(item.minLevel) || 1);
+        const isLockedByLevel = userLevel < minLevel;
+        const isOneTime = item.oneTime === true;
+        const isPurchased = isOneTime ? isShopItemPurchased(item.id) : false;
         
         // Проверяем лимиты
         const limitInfo = checkPurchaseLimits(item);
@@ -3047,7 +3216,7 @@ function renderShop() {
         console.log('Хватает ли поинтов:', canAfford, '(нужно:', item.price, ', есть:', appState.totalPoints, ')');
         
         // Определяем можно ли купить
-        const canBuy = limitInfo.canBuy && canAfford;
+        const canBuy = !isLockedByLevel && !isPurchased && limitInfo.canBuy && canAfford;
         console.log('Можно ли купить:', canBuy, 'для товара:', item.name);
         console.log('Причина блокировки:');
         if (!canAfford) console.log('  - Недостаточно поинтов');
@@ -3062,6 +3231,9 @@ function renderShop() {
         if (!canAfford) {
             shopItem.classList.add('no-funds');
         }
+        if (isLockedByLevel) {
+            shopItem.classList.add('limit-exceeded');
+        }
         if (!limitInfo.canBuy && limitInfo.period !== 'unlimited' && limitInfo.maxCount > 0) {
             shopItem.classList.add('limit-exceeded');
         }
@@ -3075,14 +3247,25 @@ function renderShop() {
         }
         
         // Определяем текст кнопки
-        let buttonText = 'Купить';
-        if (!canAfford) {
-            buttonText = 'Недостаточно pts';
+        let buttonText = 'ყიდვა';
+        if (isLockedByLevel) {
+            buttonText = 'ხელმისაწვდომია lvl ' + minLevel;
+        } else if (isPurchased) {
+            buttonText = 'შეძენილია';
+        } else if (!canAfford) {
+            buttonText = 'არასაკმარისი pts';
         } else if (!limitInfo.canBuy && limitInfo.period !== 'unlimited' && limitInfo.maxCount > 0) {
-            buttonText = 'Лимит исчерпан';
+            buttonText = 'ლიმიტი ამოიწურა';
         }
-        
-        shopItem.innerHTML = '<div class="shop-header"><h3>' + item.name + '</h3><div class="shop-price">' + item.price + ' pts</div></div><div class="shop-description">' + description + '</div><div class="shop-limit">' + getPurchaseLimitText(limitInfo) + '</div><button class="buy-btn" data-item-id="' + item.id + '"' + (canBuy ? '' : ' disabled') + '>' + buttonText + '</button>';
+
+        const lockLine = isLockedByLevel
+            ? '<div class="shop-limit">საჭიროა დონე: ' + minLevel + '</div>'
+            : '';
+        const oneTimeLine = isOneTime
+            ? '<div class="shop-limit">ერთჯერადი შეძენა</div>'
+            : '';
+
+        shopItem.innerHTML = '<div class="shop-header"><h3>' + item.name + '</h3><div class="shop-price">' + item.price + ' pts</div></div><div class="shop-description">' + description + '</div>' + lockLine + oneTimeLine + '<div class="shop-limit">' + getPurchaseLimitText(limitInfo) + '</div><button class="buy-btn" data-item-id="' + item.id + '"' + (canBuy ? '' : ' disabled') + '>' + buttonText + '</button>';
         
         shopGrid.appendChild(shopItem);
     });
@@ -3112,7 +3295,19 @@ async function buyItem(itemId) {
     
     if (!item) {
         console.log('Товар не найден для ID:', itemId);
-        showNotification('Товар не найден', 'error');
+        showNotification('პროდუქტი ვერ მოიძებნა', 'error');
+        return;
+    }
+
+    const userLevel = Number(appState.level) || 1;
+    const minLevel = Math.max(1, Number(item.minLevel) || 1);
+    if (userLevel < minLevel) {
+        showNotification('ხელმისაწვდომია lvl ' + minLevel, 'error');
+        return;
+    }
+
+    if (item.oneTime === true && isShopItemPurchased(item.id)) {
+        showNotification('უკვე შეძენილია', 'error');
         return;
     }
     
@@ -3121,7 +3316,7 @@ async function buyItem(itemId) {
     // Проверяем хватает ли баллов
     if (appState.totalPoints < item.price) {
         console.log('Недостаточно поинтов! Нужно:', item.price, 'Есть:', appState.totalPoints);
-        showNotification('Недостаточно поинтов!', 'error');
+        showNotification('ქულები არ არის საკმარისი!', 'error');
         return;
     }
     
@@ -3131,7 +3326,7 @@ async function buyItem(itemId) {
     
     if (!limitInfo.canBuy) {
         console.log('Лимит исчерпан для товара:', item.name);
-        showNotification("Лимит на этот товар исчерпан!", 'error');
+        showNotification('ამ პროდუქტზე ლიმიტი ამოიწურა!', 'error');
         return;
     }
     
@@ -3180,6 +3375,18 @@ async function confirmPurchase() {
         console.log('Нет ожидающей покупки');
         return;
     }
+
+    const userLevel = Number(appState.level) || 1;
+    const minLevel = Math.max(1, Number(item.minLevel) || 1);
+    if (userLevel < minLevel) {
+        showNotification('ხელმისაწვდომია lvl ' + minLevel, 'error');
+        return;
+    }
+
+    if (item.oneTime === true && isShopItemPurchased(item.id)) {
+        showNotification('უკვე შეძენილია', 'error');
+        return;
+    }
     
     console.log('=== Подтверждаем покупку ===');
     console.log('Товар:', item);
@@ -3215,7 +3422,7 @@ async function confirmPurchase() {
     }
     
     const historyEntry = {
-        taskName: 'Покупка: ' + item.name,
+        taskName: 'შეძენა: ' + item.name,
         points: item.price,
         date: new Date().toISOString(),
         type: 'purchase'
@@ -3234,6 +3441,10 @@ async function confirmPurchase() {
     
     // 5. ТОЛЬКО ПОТОМ сохраняем в Supabase
     console.log('Сохраняем в Supabase...');
+
+    if (item.oneTime === true) {
+        markShopItemPurchased(item.id);
+    }
     await saveToSupabase();
     
     let description = item.name;
@@ -3356,7 +3567,7 @@ async function initApp() {
         userEmail.textContent = session.user.email;
     }
 
-    isAdminUser = session.user.email === ADMIN_EMAIL;
+    isAdminUser = isAdminEmail(session.user.email);
     hideAdminUiIfNeeded();
 
     if (adminPendingPollTimer) {
@@ -3462,6 +3673,18 @@ function renderAdminPanel() {
     const adminContent = document.getElementById('adminContent');
     if (!adminContent) return;
 
+    // Preserve typed values before rerender
+    const prevRewardUserId = document.getElementById('adminRewardUserId');
+    const prevRewardPoints = document.getElementById('adminRewardPoints');
+    const prevRewardXp = document.getElementById('adminRewardXp');
+    const prevRewardDesc = document.getElementById('adminRewardDesc');
+    const prevSetBalance = document.getElementById('adminSetBalance');
+    if (prevRewardUserId) adminFormDraft.rewardUserId = prevRewardUserId.value;
+    if (prevRewardPoints) adminFormDraft.rewardPoints = prevRewardPoints.value;
+    if (prevRewardXp) adminFormDraft.rewardXp = prevRewardXp.value;
+    if (prevRewardDesc) adminFormDraft.rewardDesc = prevRewardDesc.value;
+    if (prevSetBalance) adminFormDraft.setBalance = prevSetBalance.value;
+
     if (!isAdminUser) {
         adminContent.innerHTML = '<div style="text-align:center; padding:20px;"><p>Нет прав админа</p></div>';
         return;
@@ -3542,14 +3765,43 @@ function renderAdminPanel() {
     `;
 
     const grantBtn = document.getElementById('adminGrantRewardBtn');
+    const rewardUserIdEl = document.getElementById('adminRewardUserId');
+    const rewardPointsEl = document.getElementById('adminRewardPoints');
+    const rewardXpEl = document.getElementById('adminRewardXp');
+    const rewardDescEl = document.getElementById('adminRewardDesc');
+    const setBalanceEl = document.getElementById('adminSetBalance');
+
+    // Restore draft values after rerender
+    if (rewardUserIdEl) rewardUserIdEl.value = adminFormDraft.rewardUserId || '';
+    if (rewardPointsEl) rewardPointsEl.value = adminFormDraft.rewardPoints || '';
+    if (rewardXpEl) rewardXpEl.value = adminFormDraft.rewardXp || '';
+    if (rewardDescEl) rewardDescEl.value = adminFormDraft.rewardDesc || '';
+    if (setBalanceEl) setBalanceEl.value = adminFormDraft.setBalance || '';
+
+    const markFocus = () => { adminFormHasFocus = true; };
+    const unmarkFocus = () => { adminFormHasFocus = false; };
+    const bindDraft = (el, key) => {
+        if (!el) return;
+        el.addEventListener('focus', markFocus);
+        el.addEventListener('blur', unmarkFocus);
+        el.addEventListener('input', () => {
+            adminFormDraft[key] = el.value;
+        });
+    };
+    bindDraft(rewardUserIdEl, 'rewardUserId');
+    bindDraft(rewardPointsEl, 'rewardPoints');
+    bindDraft(rewardXpEl, 'rewardXp');
+    bindDraft(rewardDescEl, 'rewardDesc');
+    bindDraft(setBalanceEl, 'setBalance');
+
     if (grantBtn) {
         grantBtn.addEventListener('click', async () => {
             grantBtn.disabled = true;
             try {
-                const targetUserId = (document.getElementById('adminRewardUserId')?.value || '').trim();
-                const pts = parseFloat(document.getElementById('adminRewardPoints')?.value || '0');
-                const xp = parseFloat(document.getElementById('adminRewardXp')?.value || '0');
-                const desc = (document.getElementById('adminRewardDesc')?.value || '').trim();
+                const targetUserId = (rewardUserIdEl?.value || '').trim();
+                const pts = parseFloat(rewardPointsEl?.value || '0');
+                const xp = parseFloat(rewardXpEl?.value || '0');
+                const desc = (rewardDescEl?.value || '').trim();
 
                 if (!targetUserId) {
                     showNotification('Введите user_id получателя', 'error');
@@ -3561,16 +3813,23 @@ function renderAdminPanel() {
                     return;
                 }
 
-                const ok = await grantPendingRewardToUser(targetUserId, isNaN(pts) ? 0 : pts, isNaN(xp) ? 0 : xp, desc);
+                const ptsSafe = isNaN(pts) ? 0 : pts;
+                const xpSafe = isNaN(xp) ? 0 : xp;
+                if (ptsSafe === 0 && xpSafe === 0) {
+                    showNotification('შეიყვანე pts ან XP', 'error');
+                    return;
+                }
+
+                const ok = await grantPendingRewardToUser(targetUserId, ptsSafe, xpSafe, desc);
                 if (ok) {
-                    const u = document.getElementById('adminRewardUserId');
-                    const p = document.getElementById('adminRewardPoints');
-                    const x = document.getElementById('adminRewardXp');
-                    const d = document.getElementById('adminRewardDesc');
-                    if (u) u.value = '';
-                    if (p) p.value = '';
-                    if (x) x.value = '';
-                    if (d) d.value = '';
+                    if (rewardUserIdEl) rewardUserIdEl.value = '';
+                    if (rewardPointsEl) rewardPointsEl.value = '';
+                    if (rewardXpEl) rewardXpEl.value = '';
+                    if (rewardDescEl) rewardDescEl.value = '';
+                    adminFormDraft.rewardUserId = '';
+                    adminFormDraft.rewardPoints = '';
+                    adminFormDraft.rewardXp = '';
+                    adminFormDraft.rewardDesc = '';
                 }
             } finally {
                 grantBtn.disabled = false;
@@ -3623,9 +3882,9 @@ function renderAdminPanel() {
             <div style="display:grid; grid-template-columns: 1.2fr 2.2fr 0.7fr 0.9fr 0.9fr 0.6fr; gap:10px; padding:10px 12px; background:#f6f7fb; font-weight:700; font-size:12px;">
                 <div>Ник (твой)</div>
                 <div>user_id</div>
-                <div>LVL</div>
-                <div>XP</div>
-                <div>PTS</div>
+                <div style="text-align:center;">LVL</div>
+                <div style="text-align:center;">XP</div>
+                <div style="text-align:center;">PTS</div>
                 <div></div>
             </div>
         `;
@@ -3643,9 +3902,9 @@ function renderAdminPanel() {
                 <div class="admin-user-row" data-user-id="${uid}" style="display:grid; grid-template-columns: 1.2fr 2.2fr 0.7fr 0.9fr 0.9fr 0.6fr; gap:10px; padding:10px 12px; border-top:1px solid rgba(0,0,0,0.06); align-items:center; background:${pendingCount > 0 ? 'rgba(255,59,48,0.08)' : 'transparent'};">
                     <div><input class="admin-alias-input" data-user-id="${uid}" value="${alias.replaceAll('"','&quot;')}" placeholder="(ник)" style="width:100%; padding:8px; border:1px solid #ddd; border-radius:10px;" /></div>
                     <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size:12px; word-break:break-all;">${uid}</div>
-                    <div>${lvl}</div>
-                    <div>${xp}</div>
-                    <div>${pts}${pendingCount > 0 ? ` <span style="margin-left:6px; background:#ff3b30; color:#fff; padding:2px 6px; border-radius:999px; font-weight:800; font-size:11px;">NEW ${pendingCount}</span>` : ''}</div>
+                    <div style="text-align:center; font-weight:700;">${lvl}</div>
+                    <div style="text-align:center; font-weight:700;">${xp}</div>
+                    <div style="text-align:center; font-weight:700;">${pts}${pendingCount > 0 ? ` <span style="margin-left:6px; background:#ff3b30; color:#fff; padding:2px 6px; border-radius:999px; font-weight:800; font-size:11px;">NEW ${pendingCount}</span>` : ''}</div>
                     <div style="display:flex; gap:6px; justify-content:flex-end;">
                         <button class="admin-save-alias" data-user-id="${uid}" style="padding:8px 10px; background:#667eea; color:#fff; border:none; border-radius:10px; cursor:pointer;">Сохранить</button>
                         <button class="admin-pick-user" data-user-id="${uid}" style="padding:8px 10px; background:#111; color:#fff; border:none; border-radius:10px; cursor:pointer;">Выбрать</button>
