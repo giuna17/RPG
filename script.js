@@ -4666,6 +4666,70 @@ async function initApp() {
         });
     }
     
+    // Обработчик кнопки включения уведомлений
+    const enableNotificationsBtn = document.getElementById('enableNotificationsBtn');
+    if (enableNotificationsBtn) {
+        enableNotificationsBtn.addEventListener('click', async () => {
+            if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+                showNotification('Уведомления не поддерживаются вашим браузером', 'error');
+                return;
+            }
+            const permission = await Notification.requestPermission();
+            if (permission !== 'granted') {
+                showNotification('Разрешение на уведомления не получено', 'error');
+                return;
+            }
+            try {
+                const urlBase64ToUint8Array = (base64String) => {
+                    const padding = '='.repeat((4 - base64String.length % 4) % 4);
+                    const base64 = (base64String + padding)
+                        .replace(/-/g, '+')
+                        .replace(/_/g, '/');
+                    const rawData = atob(base64);
+                    const outputArray = new Uint8Array(rawData.length);
+                    for (let i = 0; i < rawData.length; ++i) {
+                        outputArray[i] = rawData.charCodeAt(i);
+                    }
+                    return outputArray;
+                };
+
+                const vapidResp = await fetch('/api/push/vapid');
+                if (!vapidResp.ok) throw new Error('VAPID fetch failed');
+                const { publicKey } = await vapidResp.json();
+                if (!publicKey) throw new Error('Missing VAPID public key');
+
+                const registration = await navigator.serviceWorker.register('/service-worker.js');
+                const subscription = await registration.pushManager.subscribe({
+                    userVisibleOnly: true,
+                    applicationServerKey: urlBase64ToUint8Array(publicKey)
+                });
+                const { success, session } = await window.authAPI.getSession();
+                if (!success || !session) {
+                    showNotification('Не удалось получить сессию', 'error');
+                    return;
+                }
+                const response = await fetch('/api/push/subscribe', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        user_id: session.user.id,
+                        endpoint: subscription.endpoint,
+                        p256dh: subscription.keys.p256dh,
+                        auth: subscription.keys.auth
+                    })
+                });
+                if (!response.ok) {
+                    throw new Error('Subscribe failed');
+                }
+                showNotification('Уведомления включены!', 'success');
+                enableNotificationsBtn.style.display = 'none';
+            } catch (e) {
+                console.error('Push subscribe error:', e);
+                showNotification('Не удалось подписаться на уведомления', 'error');
+            }
+        });
+    }
+    
     // Обработчики вкладок
     const tabButtons = document.querySelectorAll('.tab-btn');
     const tabContents = document.querySelectorAll('.tab-content');
