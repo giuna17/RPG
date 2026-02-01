@@ -1458,7 +1458,12 @@ function showPendingRewardsModal() {
     if (btn) {
         btn.addEventListener('click', async () => {
             btn.disabled = true;
-            await claimNextPendingReward();
+            try {
+                await claimNextPendingReward();
+            } finally {
+                const modalNow = document.getElementById('pendingRewardModal');
+                if (modalNow) btn.disabled = false;
+            }
         });
     }
  }
@@ -1513,6 +1518,25 @@ function showPendingRewardsModal() {
                  const modal = document.getElementById('pendingRewardModal');
                  if (modal) modal.remove();
                  await loadFromSupabase();
+
+                 updatePointsDisplay();
+                 updateXPDisplay();
+
+                 // If backend RPC didn't actually remove the reward from settings yet,
+                 // mark it claimed locally so UI doesn't get stuck showing it.
+                 const stillPending = appState.pendingRewards && appState.pendingRewards[0] && String(appState.pendingRewards[0].id || '') === rewardId;
+                 if (stillPending) {
+                     if (!Array.isArray(appState.claimedRewardIds)) appState.claimedRewardIds = [];
+                     if (!appState.claimedRewardIds.includes(rewardId)) {
+                         appState.claimedRewardIds.push(rewardId);
+                     }
+                     appState.pendingRewards = appState.pendingRewards.slice(1);
+                     await saveToSupabase();
+                 }
+
+                 updateHeaderTitle();
+
+                 showNotification('ჯილდო მიღებულია', 'success');
                  return;
              }
              // If RPC exists but returned logical error, stop here
@@ -1551,6 +1575,9 @@ function showPendingRewardsModal() {
 
          appState.pendingRewards = appState.pendingRewards.slice(1);
          await saveToSupabase();
+
+         updateHeaderTitle();
+         renderHistory();
 
          const modal = document.getElementById('pendingRewardModal');
          if (modal) modal.remove();
