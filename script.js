@@ -13,11 +13,56 @@ let appState = {
     lastSpinAt: null,
     levelIcon: '',
     userTitleId: '',
+    weeklyBonusId: null,
+    weeklyBonusWeek: null,
+    x3ButtonActive: false,
+    x3ButtonTaskId: null,
+    lastX2UsedAt: null,
+    lastX3UsedAt: null,
     // RPG-система
     totalXP: 0,
     level: 1,
     achievements: []
 };
+
+const X2_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const X3_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+
+const DEBUG_MODE = (() => {
+    try {
+        return new URLSearchParams(window.location.search).has('debug');
+    } catch {
+        return false;
+    }
+})();
+
+const IS_MOBILE = (() => {
+    try {
+        return window.matchMedia && window.matchMedia('(max-width: 600px)').matches;
+    } catch {
+        return false;
+    }
+})();
+
+if (IS_MOBILE && !DEBUG_MODE) {
+    try {
+        console.log = () => {};
+    } catch {}
+}
+
+function withTimeout(promise, ms, label = 'request') {
+    const timeout = new Promise((_, reject) => {
+        setTimeout(() => reject(new Error(label + '_timeout')), ms);
+    });
+    return Promise.race([promise, timeout]);
+}
+
+function isCooldownActive(lastUsedAt, cooldownMs) {
+    if (!lastUsedAt) return false;
+    const ts = typeof lastUsedAt === 'number' ? lastUsedAt : Date.parse(lastUsedAt);
+    if (!Number.isFinite(ts)) return false;
+    return (Date.now() - ts) < cooldownMs;
+}
 
  const USER_TITLES = [
      { id: '', label: '' },
@@ -89,6 +134,52 @@ let appState = {
     { id: 'my_world_queen', label: '👑✨ ჩემი სამყაროს დედოფალი', minLevel: 25 }
 ];
 
+function updateX3Button() {
+    const x3Button = document.getElementById('x3Button');
+    if (!x3Button) return;
+
+    if (isCooldownActive(appState.lastX3UsedAt, X3_COOLDOWN_MS)) {
+        x3Button.disabled = true;
+        x3Button.classList.remove('active');
+        x3Button.innerHTML = '<span class="x2-icon">⚡</span><span class="x2-text">cooldown</span>';
+        x3Button.title = 'X3 cooldown: 7 დღე გამოყენებიდან';
+        return;
+    }
+
+    const weekStart = getWeekStartDate(new Date());
+    let x3UsesThisWeek = 0;
+    if (appState.history && Array.isArray(appState.history)) {
+        appState.history.forEach(entry => {
+            if (entry && entry.bonus === 'x3') {
+                const entryDate = new Date(entry.date);
+                if (entryDate >= weekStart) x3UsesThisWeek++;
+            }
+        });
+    }
+
+    const remainingUses = Math.max(0, 1 - x3UsesThisWeek);
+    if (remainingUses === 0) {
+        x3Button.disabled = true;
+        x3Button.classList.remove('active');
+        x3Button.innerHTML = '<span class="x2-icon">⚡</span><span class="x2-text">შემდეგ კვირაში</span>';
+        x3Button.title = 'X3 ლიმიტი ამოიწურა ამ კვირაში!';
+        return;
+    }
+
+    if (appState.x3ButtonActive) {
+        x3Button.disabled = false;
+        x3Button.classList.add('active');
+        x3Button.innerHTML = '<span class="x2-icon">⚡</span><span class="x2-text">X3 აქტიურია (1/1)</span>';
+        x3Button.title = 'X3 ბონუსი გააქტიურებულია!';
+        return;
+    }
+
+    x3Button.disabled = false;
+    x3Button.classList.remove('active');
+    x3Button.innerHTML = '<span class="x2-icon">⚡</span><span class="x2-text">გააქტიურე X3</span>';
+    x3Button.title = 'გააქტიურე X3 ბონუსი (1 ჯერ კვირაში)';
+}
+
 function showX2ActivatedModal(taskName) {
     if (document.getElementById('x2ActivatedModal')) return;
 
@@ -128,6 +219,51 @@ function showX2ActivatedModal(taskName) {
     const closeBtn = document.getElementById('x2ModalClose');
     if (closeBtn) closeBtn.addEventListener('click', close);
     const okBtn = document.getElementById('x2ModalOk');
+    if (okBtn) okBtn.addEventListener('click', close);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) close();
+    });
+}
+
+function showX3ActivatedModal(taskName) {
+    if (document.getElementById('x3ActivatedModal')) return;
+
+    const modal = document.createElement('div');
+    modal.id = 'x3ActivatedModal';
+    modal.className = 'modal';
+    modal.style.display = 'block';
+
+    const box = document.createElement('div');
+    box.className = 'modal-content';
+
+    box.innerHTML = `
+        <div class="modal-header">
+            <h3>⚡ X3 გააქტიურდა</h3>
+            <button class="modal-close" type="button" id="x3ModalClose">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p class="modal-question">X3 გააქტიურებულია ამ დავალებაზე:</p>
+            <div class="modal-item-info">
+                <h4>${String(taskName || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</h4>
+                <p>სიის ქვემოთ ნახავ აღნიშნულს: <b>X3</b></p>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="modal-btn confirm-btn" type="button" id="x3ModalOk">კარგი</button>
+        </div>
+    `;
+
+    modal.appendChild(box);
+    document.body.appendChild(modal);
+
+    const close = () => {
+        const el = document.getElementById('x3ActivatedModal');
+        if (el) el.remove();
+    };
+
+    const closeBtn = document.getElementById('x3ModalClose');
+    if (closeBtn) closeBtn.addEventListener('click', close);
+    const okBtn = document.getElementById('x3ModalOk');
     if (okBtn) okBtn.addEventListener('click', close);
     modal.addEventListener('click', (e) => {
         if (e.target === modal) close();
@@ -390,28 +526,28 @@ const taskCategories = {
         name: "� დასუფთავება",
         icon: "fa-broom",
         tasks: [
-            { id: 1, name: "Wash dishes (min 5)", points: 1 }, // Unlimited
+            { id: 1, name: "Wash dishes (min 5)", points: 3 }, // Unlimited
             { id: 2, name: "Take out trash (min 3 bags)", points: 2 }, // Unlimited
-            { id: 3, name: "Go to shop", points: 2 }, // Unlimited
+            { id: 3, name: "Go to shop", points: 3 }, // Unlimited
             { id: 4, name: "Go to dentist", points: 20 }, // Unlimited
-            { id: 5, name: "Wash floors", points: 5, maxPerWeek: 5 },
-            { id: 6, name: "Sweep floors", points: 3, maxPerWeek: 5 },
-            { id: 7, name: "Dust from shelves", points: 3, maxPerWeek: 5 },
+            { id: 5, name: "Wash floors", points: 2, maxPerWeek: 5 },
+            { id: 6, name: "Sweep floors", points: 1.6, maxPerWeek: 5 },
+            { id: 7, name: "Dust from shelves", points: 2, maxPerWeek: 5 },
             { id: 8, name: "Water all plants", points: 5, maxPerWeek: 2 },
-            { id: 9, name: "Clean toilet", points: 5, maxPerWeek: 1 },
-            { id: 10, name: "Clean fridge", points: 4.5, maxPerWeek: 1 },
-            { id: 11, name: "Wash windows (min 5)", points: 3.5, maxPerWeek: 10 },
-            { id: 12, name: "Clean all mirrors", points: 3, maxPerWeek: 3 }
+            { id: 9, name: "Clean toilet", points: 15, maxPerWeek: 1 },
+            { id: 10, name: "Clean fridge", points: 10, maxPerWeek: 1 },
+            { id: 11, name: "Wash windows (min 5)", points: 0.6, maxPerWeek: 10 },
+            { id: 12, name: "Clean all mirrors", points: 1.6667, maxPerWeek: 3 }
         ]
     },
     personal: {
         name: "🧼 პირადი მოვლა",
         icon: "fa-shower",
         tasks: [
-            { id: 13, name: "Take shower", points: 8, maxPerWeek: 3 },
+            { id: 13, name: "Take shower", points: 3.3333, maxPerWeek: 3 },
             { id: 14, name: "Drink 1.5L water", points: 1.5, maxPerDay: 1 },
-            { id: 15, name: "Cook simple dish", points: 1.5, maxPerDay: 3 },
-            { id: 16, name: "Pet carry", points: 1.5, maxPerDay: 2 },
+            { id: 15, name: "Cook simple dish", points: 0.6667, maxPerDay: 3 },
+            { id: 16, name: "Pet carry", points: 1, maxPerDay: 2 },
             { id: 17, name: "No internet (1 hr)", points: 1, maxPerDay: 10 },
             { id: 18, name: "Brush teeth", points: 1, maxPerDay: 2 },
             { id: 19, name: "Make coffee", points: 0.5, maxPerDay: 3 },
@@ -2467,7 +2603,7 @@ function getBonusStatus(taskId) {
         }
     });
     
-    const remainingBonus = Math.max(0, 2 - bonusUsesToday); // Ограничение 2 раза в день
+    const remainingBonus = Math.max(0, 1 - bonusUsesToday); // Ограничение 1 раз в день
     const isBonus = remainingBonus > 0;
     const buttonActive = appState.x2ButtonActive;
     
@@ -2479,6 +2615,12 @@ function getBonusStatus(taskId) {
 // Активация кнопки X2 - ТОЛЬКО ПО КНОПКЕ
 function activateX2Button() {
     console.log('=== НАЧАЛО АКТИВАЦИИ X2 ===');
+
+    if (isCooldownActive(appState.lastX2UsedAt, X2_COOLDOWN_MS)) {
+        showNotification('X2 ჯერ cooldown-ზეა (24 საათი)', 'error');
+        updateX2Button();
+        return;
+    }
     
     // Если уже активен - выключаем
     if (appState.x2ButtonActive) {
@@ -2671,7 +2813,7 @@ function applyX2ToTask(taskId) {
         }
     });
     
-    if (bonusUsesToday >= 2) {
+    if (bonusUsesToday >= 1) {
         console.log('X2 бонус исчерпан на сегодня для задачи:', taskId);
         return 1; // Обычный множитель
     }
@@ -2680,6 +2822,152 @@ function applyX2ToTask(taskId) {
     console.log('Применен X2 бонус к задаче', taskId, '(использовано:', appState.x2ButtonUses, '/2)');
     
     return 2; // Удвоенный множитель
+}
+
+function getWeekStartDate(d = new Date()) {
+    const dt = new Date(d);
+    dt.setHours(0, 0, 0, 0);
+    const day = dt.getDay();
+    const diff = day === 0 ? -6 : (1 - day);
+    dt.setDate(dt.getDate() + diff);
+    return dt;
+}
+
+function getWeekStartIsoDate(d = new Date()) {
+    return getWeekStartDate(d).toISOString().split('T')[0];
+}
+
+function generateWeeklyBonus() {
+    const tasks = [];
+    Object.values(taskCategories).forEach(category => {
+        if (category && Array.isArray(category.tasks)) {
+            category.tasks.forEach(task => tasks.push(task));
+        }
+    });
+
+    const availableTasks = tasks.filter(t => {
+        if (!t || typeof t.id === 'undefined') return false;
+        const limitInfo = checkLimits(t);
+        return limitInfo.canComplete;
+    });
+
+    if (availableTasks.length === 0) return;
+
+    const sortedTasks = [...availableTasks].sort((a, b) => a.points - b.points);
+    const coffeeTask = tasks.find(t => t.id === 19);
+    const random = Math.random();
+    let selectedTask;
+
+    if (random < 0.5 && coffeeTask && availableTasks.includes(coffeeTask)) {
+        selectedTask = coffeeTask;
+    } else {
+        const otherTasks = sortedTasks.filter(t => t.id !== 19);
+        if (otherTasks.length > 0) {
+            const weights = otherTasks.map(t => 1 / t.points);
+            const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+
+            let randomWeight = Math.random() * totalWeight;
+            let cumulativeWeight = 0;
+            for (let i = 0; i < otherTasks.length; i++) {
+                cumulativeWeight += weights[i];
+                if (randomWeight <= cumulativeWeight) {
+                    selectedTask = otherTasks[i];
+                    break;
+                }
+            }
+            if (!selectedTask) selectedTask = otherTasks[otherTasks.length - 1];
+        } else {
+            selectedTask = coffeeTask || availableTasks[0];
+        }
+    }
+
+    appState.weeklyBonusId = selectedTask.id;
+    appState.weeklyBonusWeek = getWeekStartIsoDate(new Date());
+    appState.x3ButtonActive = false;
+    appState.x3ButtonTaskId = null;
+
+    saveToSupabase();
+    renderDailyTasks();
+}
+
+function activateX3Button() {
+    if (isCooldownActive(appState.lastX3UsedAt, X3_COOLDOWN_MS)) {
+        showNotification('X3 ჯერ cooldown-ზეა (1 კვირა)', 'error');
+        updateX3Button();
+        return;
+    }
+
+    if (appState.x3ButtonActive) {
+        appState.x3ButtonActive = false;
+        appState.x3ButtonTaskId = null;
+        renderDailyTasks();
+        updateX3Button();
+        updateStreakStatus();
+        return;
+    }
+
+    const weekStartIso = getWeekStartIsoDate(new Date());
+    if (!appState.weeklyBonusId || appState.weeklyBonusWeek !== weekStartIso) {
+        generateWeeklyBonus();
+        if (!appState.weeklyBonusId || appState.weeklyBonusWeek !== weekStartIso) {
+            updateX3Button();
+            return;
+        }
+    }
+
+    const weekStart = getWeekStartDate(new Date());
+    let x3UsesThisWeek = 0;
+    if (appState.history && Array.isArray(appState.history)) {
+        appState.history.forEach(entry => {
+            if (entry && entry.bonus === 'x3') {
+                const entryDate = new Date(entry.date);
+                if (entryDate >= weekStart) x3UsesThisWeek++;
+            }
+        });
+    }
+
+    if (x3UsesThisWeek >= 1) {
+        showNotification('X3 უკვე გამოყენებულია ამ კვირაში', 'error');
+        updateX3Button();
+        return;
+    }
+
+    appState.x3ButtonActive = true;
+    appState.x3ButtonTaskId = appState.weeklyBonusId;
+
+    const tasks = [];
+    Object.values(taskCategories).forEach(category => {
+        if (category && Array.isArray(category.tasks)) category.tasks.forEach(task => tasks.push(task));
+    });
+    const weeklyTask = tasks.find(t => t.id === appState.weeklyBonusId);
+    showX3ActivatedModal(weeklyTask ? weeklyTask.name : appState.weeklyBonusId);
+
+    renderDailyTasks();
+    updateX3Button();
+    updateStreakStatus();
+}
+
+function applyX3ToTask(taskId) {
+    if (!appState.x3ButtonActive || appState.x3ButtonTaskId !== taskId) {
+        return 1;
+    }
+
+    const weekStart = getWeekStartDate(new Date());
+    let x3UsesThisWeek = 0;
+    if (appState.history && Array.isArray(appState.history)) {
+        appState.history.forEach(entry => {
+            if (entry && entry.taskId === taskId && entry.bonus === 'x3') {
+                const entryDate = new Date(entry.date);
+                if (entryDate >= weekStart) x3UsesThisWeek++;
+            }
+        });
+    }
+
+    if (x3UsesThisWeek >= 1) {
+        return 1;
+    }
+
+    return 3;
 }
 
 // Вспомогательная функция для подсчета выполнений
@@ -2938,6 +3226,12 @@ async function saveToSupabase() {
             dailyBonusDate: appState.dailyBonusDate,
             x2ButtonActive: appState.x2ButtonActive,
             x2ButtonTaskId: appState.x2ButtonTaskId,
+            weeklyBonusId: appState.weeklyBonusId,
+            weeklyBonusWeek: appState.weeklyBonusWeek,
+            x3ButtonActive: appState.x3ButtonActive,
+            x3ButtonTaskId: appState.x3ButtonTaskId,
+            lastX2UsedAt: appState.lastX2UsedAt,
+            lastX3UsedAt: appState.lastX3UsedAt,
             pendingRewards: appState.pendingRewards || [],
             claimedRewardIds: appState.claimedRewardIds || [],
             levelIcon: appState.levelIcon || '',
@@ -3016,6 +3310,12 @@ async function loadFromSupabase() {
             appState.dailyBonusDate = data.settings.dailyBonusDate;
             appState.x2ButtonActive = data.settings.x2ButtonActive || false;
             appState.x2ButtonTaskId = data.settings.x2ButtonTaskId;
+            appState.weeklyBonusId = data.settings.weeklyBonusId;
+            appState.weeklyBonusWeek = data.settings.weeklyBonusWeek;
+            appState.x3ButtonActive = data.settings.x3ButtonActive || false;
+            appState.x3ButtonTaskId = data.settings.x3ButtonTaskId;
+            appState.lastX2UsedAt = data.settings.lastX2UsedAt || null;
+            appState.lastX3UsedAt = data.settings.lastX3UsedAt || null;
             appState.lastSpinAt = data.settings.lastSpinAt || null;
         }
         
@@ -3442,8 +3742,10 @@ async function handleTaskComplete(e) {
         return;
     }
 
-    // Применяем X2 множитель
-    const bonusMultiplier = applyX2ToTask(taskId);
+    // Применяем множитель
+    const x3Mul = applyX3ToTask(taskId);
+    const x2Mul = applyX2ToTask(taskId);
+    const bonusMultiplier = x3Mul !== 1 ? x3Mul : x2Mul;
     let totalPoints = task.points * count * bonusMultiplier;
     
     console.log('Баланс до выполнения:', appState.totalPoints, '(тип:', typeof appState.totalPoints, ')');
@@ -3494,7 +3796,7 @@ async function handleTaskComplete(e) {
         count_param: count,
         points_param: Math.round(Number(totalPoints) || 0),
         xp_param: Math.round(Number(xpGained) || 0),
-        bonus_param: bonusMultiplier === 2 ? 'x2' : null
+        bonus_param: bonusMultiplier === 3 ? 'x3' : (bonusMultiplier === 2 ? 'x2' : null)
     });
 
     if (!submitResult || !submitResult.pending_task_id) {
@@ -3502,6 +3804,18 @@ async function handleTaskComplete(e) {
         taskExecution.status = 'error';
         appState.dailyData.tasks[task.id] = taskExecution;
         return;
+    }
+
+    if (bonusMultiplier === 3) {
+        appState.x3ButtonActive = false;
+        appState.x3ButtonTaskId = null;
+        appState.lastX3UsedAt = Date.now();
+    }
+
+    if (bonusMultiplier === 2) {
+        appState.x2ButtonActive = false;
+        appState.x2ButtonTaskId = null;
+        appState.lastX2UsedAt = Date.now();
     }
 
     taskExecution.pendingTaskId = submitResult.pending_task_id;
@@ -3602,7 +3916,9 @@ function renderDailyTasks() {
             
             // Формируем текст поинтов с учетом бонуса
             let pointsText = task.points + ' pts';
-            if (appState.x2ButtonActive && appState.x2ButtonTaskId === task.id) {
+            if (appState.x3ButtonActive && appState.x3ButtonTaskId === task.id) {
+                pointsText = task.points + ' pts <span class="x2-badge">X3</span>';
+            } else if (appState.x2ButtonActive && appState.x2ButtonTaskId === task.id) {
                 pointsText = task.points + ' pts <span class="x2-badge">X2</span>';
             }
             
@@ -3642,6 +3958,8 @@ function renderDailyTasks() {
     
     // Обновляем кнопку X2
     updateX2Button();
+
+    updateX3Button();
 
     updateStreakStatus();
     
@@ -3685,10 +4003,18 @@ function updateX2Button() {
         console.log('Кнопка X2 не найдена!');
         return;
     }
+
+    if (isCooldownActive(appState.lastX2UsedAt, X2_COOLDOWN_MS)) {
+        x2Button.disabled = true;
+        x2Button.classList.remove('active');
+        x2Button.innerHTML = '<span class="x2-icon">🔥</span><span class="x2-text">cooldown</span>';
+        x2Button.title = 'X2 cooldown: 24 საათი გამოყენებიდან';
+        return;
+    }
     
     const today = new Date().toISOString().split('T')[0];
     
-    // Проверяем лимит использования кнопки (2 раза в день)
+    // Проверяем лимит использования кнопки (1 раз в день)
     const todayStart = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
     let x2UsesToday = 0;
     
@@ -3703,7 +4029,7 @@ function updateX2Button() {
         });
     }
     
-    const remainingUses = Math.max(0, 2 - x2UsesToday);
+    const remainingUses = Math.max(0, 1 - x2UsesToday);
     
     console.log('X2 использований сегодня:', x2UsesToday, 'Осталось:', remainingUses);
     
@@ -3717,7 +4043,7 @@ function updateX2Button() {
         // Кнопка активна
         x2Button.disabled = false;
         x2Button.classList.add('active');
-        x2Button.innerHTML = '<span class="x2-icon">🔥</span><span class="x2-text">X2 აქტიურია (' + remainingUses + '/2)</span>';
+        x2Button.innerHTML = '<span class="x2-icon">🔥</span><span class="x2-text">X2 აქტიურია (' + remainingUses + '/1)</span>';
         x2Button.title = 'X2 ბონუსი გააქტიურებულია! დარჩენილია გამოყენებები: ' + remainingUses;
     } else {
         // Кнопка неактивна
@@ -4527,6 +4853,9 @@ function renderAdminPanel() {
     if (grantBtn) {
         grantBtn.addEventListener('click', async () => {
             grantBtn.disabled = true;
+            const prevText = grantBtn.textContent;
+            grantBtn.textContent = 'Отправляю…';
+            await new Promise((r) => requestAnimationFrame(() => r()));
             try {
                 const targetUserId = (rewardUserIdEl?.value || '').trim();
                 const pts = parseFloat(rewardPointsEl?.value || '0');
@@ -4550,7 +4879,15 @@ function renderAdminPanel() {
                     return;
                 }
 
-                const ok = await grantPendingRewardToUser(targetUserId, ptsSafe, xpSafe, desc);
+                const ok = await withTimeout(
+                    grantPendingRewardToUser(targetUserId, ptsSafe, xpSafe, desc),
+                    15000,
+                    'grant_reward'
+                ).catch((e) => {
+                    console.error('Grant reward timeout/error:', e);
+                    showNotification('გაგზავნა გაიჭედა/დრო ამოიწურა — სცადე ისევ', 'error');
+                    return false;
+                });
                 if (ok) {
                     if (rewardUserIdEl) rewardUserIdEl.value = '';
                     if (rewardPointsEl) rewardPointsEl.value = '';
@@ -4563,6 +4900,7 @@ function renderAdminPanel() {
                 }
             } finally {
                 grantBtn.disabled = false;
+                grantBtn.textContent = prevText;
             }
         });
     }

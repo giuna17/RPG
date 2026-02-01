@@ -930,6 +930,10 @@ font-size: 0.9em;
 }
 
 @media (max-width: 600px) {
+    .daily-tasks {
+        margin-right: 0;
+    }
+
     .daily-header {
         flex-wrap: wrap;
         gap: 10px;
