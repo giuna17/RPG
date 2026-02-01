@@ -4693,7 +4693,7 @@ async function initApp() {
                     return outputArray;
                 };
 
-                const vapidResp = await fetch('/api/push/vapid');
+                const vapidResp = await fetch('/api/push-vapid');
                 if (!vapidResp.ok) throw new Error('VAPID fetch failed');
                 const { publicKey } = await vapidResp.json();
                 if (!publicKey) throw new Error('Missing VAPID public key');
@@ -4708,7 +4708,7 @@ async function initApp() {
                     showNotification('Не удалось получить сессию', 'error');
                     return;
                 }
-                const response = await fetch('/api/push/subscribe', {
+                const response = await fetch('/api/push-subscribe', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
