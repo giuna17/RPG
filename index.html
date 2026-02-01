@@ -116,17 +116,21 @@
             <div class="header-content">
                 <h1 id="appTitle"><i class="fas fa-coins"></i> ქულების ტრეკერი</h1>
                 <div class="user-section" style="display: none;">
-                    <div class="rpg-stats">
-                        <div class="level-display">
-                            <span class="level-label">დონე:</span>
-                            <span class="level-amount" id="userLevel">1</span>
-                        </div>
-                        <div class="xp-progress">
-                            <div class="xp-bar">
-                                <div class="xp-fill" id="xpFill"></div>
+                    <div class="rpg-wrap">
+                        <span class="level-icon level-avatar" id="userLevelIcon" role="button" tabindex="0"></span>
+                        <div class="rpg-stats">
+                            <div class="level-display">
+                                <span class="level-label">დონე:</span>
+                                <span class="level-amount" id="userLevel">1</span>
                             </div>
-                            <div class="xp-text">
-                                <span id="currentXP">0</span> / <span id="nextLevelXP">100</span> XP
+                            <span class="user-title-badge is-empty" id="userTitleBadge" role="button" tabindex="0"></span>
+                            <div class="xp-progress">
+                                <div class="xp-bar">
+                                    <div class="xp-fill" id="xpFill"></div>
+                                </div>
+                                <div class="xp-text">
+                                    <span id="currentXP">0</span> / <span id="nextLevelXP">100</span> XP
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -227,7 +231,7 @@
                     <h4 id="modalItemName">პროდუქტის დასახელება</h4>
                     <p id="modalItemDescription">პროდუქტის აღწერა</p>
                     <div class="modal-price">
-                        <span id="modalItemPrice">0</span> pts
+                        <span id="modalItemPrice">0</span> ქულა
                     </div>
                 </div>
                 <p class="modal-question">დარწმუნებული ხარ, რომ გსურთ ამ პროდუქტის შეძენა?</p>

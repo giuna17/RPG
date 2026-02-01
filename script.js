@@ -8,13 +8,381 @@ let appState = {
     dailyData: { tasks: {} },
     purchaseHistory: [],
     pendingRewards: [],
+    claimedRewardIds: [],
     pendingTasks: [],
     lastSpinAt: null,
+    levelIcon: '',
+    userTitleId: '',
     // RPG-система
     totalXP: 0,
     level: 1,
     achievements: []
 };
+
+ const USER_TITLES = [
+     { id: '', label: '' },
+     // Balanced unlocks: keep early levels focused (2-3 titles per level)
+     { id: 'sleepy_angel', label: '😴👼 მძინარე ანგელოზი', minLevel: 1 },
+     { id: 'kind_soul', label: '🤍 კეთილი სული', minLevel: 1 },
+     { id: 'gentle_cloud', label: '☁️ ნაზი ღრუბელი', minLevel: 1 },
+
+     { id: 'heaven_ray', label: '🌤️ ციური სხივი', minLevel: 2 },
+     { id: 'morning_dew', label: '💧 დილის ნამი', minLevel: 2 },
+     { id: 'peace_manifest', label: '🕊️ მშვიდობის მანიფესტი', minLevel: 2 },
+
+     { id: 'little_princess', label: '👧👑 პატარა პრინცესა', minLevel: 3 },
+     { id: 'home_queen', label: '🏠👑 სახლის დედოფალი', minLevel: 3 },
+     { id: 'sun_ray', label: '☀️ მზის სხივი', minLevel: 3 },
+
+     { id: 'heaven_beauty', label: '✨ ზეციური სილამაზე', minLevel: 4 },
+     { id: 'star_girl', label: '⭐ ვარსკვლავური გოგონა', minLevel: 4 },
+     { id: 'shining_aura', label: '💫 მბრწყინავი აურა', minLevel: 4 },
+
+     { id: 'winged_wonder', label: '🪽 ფრთიანი საოცრება', minLevel: 5 },
+     { id: 'elegance_icon', label: '🖤 ელეგანტურობის ხატი', minLevel: 5 },
+     { id: 'gold_crown', label: '👑 ოქროს გვირგვინი', minLevel: 5 },
+
+     { id: 'hearts_ruler', label: '💘 გულების მპყრობელი', minLevel: 6 },
+     { id: 'supreme_aesthetics', label: '🪞 უზენაესი ესთეტიკა', minLevel: 6 },
+     { id: 'royal_smile', label: '😁👑 სამეფო ღიმილი', minLevel: 6 },
+
+     { id: 'dynasty_pearl', label: '🦪 დინასტიის მარგალიტი', minLevel: 7 },
+     { id: 'absolute_ruler', label: '🏰 აბსოლუტური მმართველი', minLevel: 7 },
+     { id: 'commanding_angel', label: '😇⚔️ ბრძანებელი ანგელოზი', minLevel: 7 },
+
+     { id: 'flower_fairy', label: '🧚‍♀️🌸 ყვავილების ფერია', minLevel: 8 },
+     { id: 'pink_dream', label: '🎀 ვარდისფერი ოცნება', minLevel: 8 },
+     { id: 'style_goddess', label: '👠✨ სტილის ქალღმერთი', minLevel: 8 },
+
+     { id: 'aesthetics_muse', label: '🎨 ესთეტიკის მუზა', minLevel: 9 },
+     { id: 'diamond_girl', label: '💎 ბრილიანტის გოგო', minLevel: 9 },
+     { id: 'living_art', label: '🖼️ ცოცხალი ხელოვნება', minLevel: 9 },
+
+     { id: 'gentle_magnolia', label: '🌺 ნაზი მაგნოლია', minLevel: 10 },
+     { id: 'velvet_look', label: '🫧 ხავერდოვანი მზერა', minLevel: 10 },
+     { id: 'cozy_expert', label: '🕯️ მყუდროების ექსპერტი', minLevel: 10 },
+
+     { id: 'cat_calm', label: '🐈‍⬛ კატისებრი სიმშვიდე', minLevel: 11 },
+     { id: 'smile_generator', label: '😄 ღიმილის გენერატორი', minLevel: 11 },
+     { id: 'compliment_magnet', label: '🧲✨ კომპლიმენტების მაგნიტი', minLevel: 11 },
+
+     { id: 'order_mage', label: '🧹 წესრიგის მაგი', minLevel: 12 },
+     { id: 'bed_knight', label: '🛡️ ლოგინის რაინდი', minLevel: 12 },
+     { id: 'coffee_guru', label: '☕ ყავის გურუ', minLevel: 12 },
+
+     { id: 'vitamin_champion', label: '🍊 ვიტამინების ჩემპიონი', minLevel: 13 },
+     { id: 'cosmetic_detective', label: '💄🕵️ კოსმეტიკის დეტექტივი', minLevel: 13 },
+     { id: 'nightstand_lord', label: '🪄 ტუმბოს მბრძანებელი', minLevel: 13 },
+
+     { id: 'eternal_beauty', label: '♾️ მარადიული სილამაზე', minLevel: 14 },
+     { id: 'happiness_source', label: '🌈 ბედნიერების წყარო', minLevel: 14 },
+     { id: 'golden_angel', label: '👼 ოქროსფერი ანგელოზი', minLevel: 14 },
+
+     { id: 'world_center', label: '🌍 სამყაროს ცენტრი', minLevel: 15 },
+     { id: 'divine_being', label: '✨ ღვთაებრივი არსება', minLevel: 15 },
+     { id: 'love_symbol', label: '💞 სიყვარულის სიმბოლო', minLevel: 15 },
+     { id: 'diamond_heart', label: '💎❤️ ბრილიანტის გული', minLevel: 15 },
+
+    { id: 'allpower_fairy', label: '🧚‍♀️ ყოველლისშემძლე ფერია', minLevel: 16 },
+    { id: 'true_wonder', label: '🪄 ნამდვილი საოცრება', minLevel: 18 },
+    { id: 'ideal_persona', label: '🧿 იდეალური პერსონა', minLevel: 20 },
+    { id: 'my_world_queen', label: '👑✨ ჩემი სამყაროს დედოფალი', minLevel: 25 }
+];
+
+function showX2ActivatedModal(taskName) {
+    if (document.getElementById('x2ActivatedModal')) return;
+
+    const modal = document.createElement('div');
+    modal.id = 'x2ActivatedModal';
+    modal.className = 'modal';
+    modal.style.display = 'block';
+
+    const box = document.createElement('div');
+    box.className = 'modal-content';
+
+    box.innerHTML = `
+        <div class="modal-header">
+            <h3>🔥 X2 გააქტიურდა</h3>
+            <button class="modal-close" type="button" id="x2ModalClose">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p class="modal-question">X2 გააქტიურებულია ამ დავალებაზე:</p>
+            <div class="modal-item-info">
+                <h4>${String(taskName || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</h4>
+                <p>სიის ქვემოთ ნახავ აღნიშნულს: <b>X2</b></p>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="modal-btn confirm-btn" type="button" id="x2ModalOk">კარგი</button>
+        </div>
+    `;
+
+    modal.appendChild(box);
+    document.body.appendChild(modal);
+
+    const close = () => {
+        const el = document.getElementById('x2ActivatedModal');
+        if (el) el.remove();
+    };
+
+    const closeBtn = document.getElementById('x2ModalClose');
+    if (closeBtn) closeBtn.addEventListener('click', close);
+    const okBtn = document.getElementById('x2ModalOk');
+    if (okBtn) okBtn.addEventListener('click', close);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) close();
+    });
+}
+
+let titleEffectInterval = null;
+let titleEffectLayerEl = null;
+let lastTitleEffectKey = '';
+
+function ensureTitleEffectLayer() {
+    if (titleEffectLayerEl && document.body.contains(titleEffectLayerEl)) return titleEffectLayerEl;
+    const el = document.createElement('div');
+    el.className = 'title-effect-layer';
+    el.id = 'titleEffectLayer';
+    document.body.appendChild(el);
+    titleEffectLayerEl = el;
+    return el;
+}
+
+function clearTitleEffectLayer() {
+    if (titleEffectInterval) {
+        clearInterval(titleEffectInterval);
+        titleEffectInterval = null;
+     }
+     if (titleEffectLayerEl) {
+         titleEffectLayerEl.innerHTML = '';
+     }
+ }
+
+ function getTitleEffectConfig(titleId) {
+     const id = String(titleId || '').trim();
+     if (!id) return null;
+
+     if (id.includes('heart') || id.includes('hearts') || id.includes('love')) {
+         return { emojis: ['💗', '💖', '💞', '💘'], rate: 520, sizeMin: 16, sizeMax: 28 };
+     }
+     if (id.includes('star') || id.includes('aura') || id.includes('shine') || id.includes('ray') || id.includes('sun')) {
+         return { emojis: ['⭐', '✨', '💫', '🌟'], rate: 480, sizeMin: 16, sizeMax: 26 };
+     }
+     if (id.includes('flower') || id.includes('magnolia') || id.includes('pink') || id.includes('fairy')) {
+         return { emojis: ['🌸', '🌺', '🌷', '🦋'], rate: 560, sizeMin: 16, sizeMax: 28 };
+     }
+     if (id.includes('cloud') || id.includes('dew') || id.includes('calm') || id.includes('peace')) {
+         return { emojis: ['☁️', '🕊️', '💧', '🫧'], rate: 620, sizeMin: 14, sizeMax: 24 };
+     }
+     return { emojis: ['✨', '🌙', '⭐'], rate: 560, sizeMin: 16, sizeMax: 26 };
+ }
+
+ function applyUserTitleEffect(titleId) {
+     const cfg = getTitleEffectConfig(titleId);
+     const isMobile = (window.innerWidth || 0) <= 600;
+     const key = cfg ? (JSON.stringify(cfg) + (isMobile ? ':m' : ':d')) : '';
+     if (key === lastTitleEffectKey) return;
+     lastTitleEffectKey = key;
+
+     clearTitleEffectLayer();
+     if (!cfg) return;
+
+     const layer = ensureTitleEffectLayer();
+     const scale = isMobile ? 1.65 : 1.25;
+     // 200% more particles: 2x density (faster interval + more per tick)
+     const baseRate = (cfg.rate || 560);
+     const rate = Math.max(140, Math.round(baseRate * (isMobile ? 0.42 : 0.50)));
+     const perTick = isMobile ? 3 : 2;
+     const opacity = isMobile ? 0.95 : 0.88;
+
+     const spawnOne = () => {
+         if (!layer) return;
+         const p = document.createElement('div');
+         p.className = 'title-effect-particle';
+
+         const emoji = cfg.emojis[Math.floor(Math.random() * cfg.emojis.length)];
+         const xvw = Math.random() * 100;
+         const driftBase = (Math.random() * 140) - 70;
+         const drift = driftBase * scale;
+         const sizeBase = cfg.sizeMin + Math.random() * (cfg.sizeMax - cfg.sizeMin);
+         const size = sizeBase * scale;
+         const rot = (Math.random() * 120) - 60;
+         const dur = (5.2 + Math.random() * 4.8) * (isMobile ? 0.92 : 1);
+
+         p.textContent = emoji;
+         p.style.left = xvw + 'vw';
+         p.style.fontSize = size + 'px';
+         p.style.setProperty('--x', drift + 'px');
+         p.style.setProperty('--rot', rot + 'deg');
+         p.style.setProperty('--dur', dur + 's');
+         p.style.setProperty('--op', String(opacity));
+
+         layer.appendChild(p);
+         setTimeout(() => {
+             if (p && p.parentNode) p.parentNode.removeChild(p);
+         }, Math.ceil(dur * 1000) + 350);
+     };
+
+     const spawn = () => {
+         for (let i = 0; i < perTick; i++) spawnOne();
+     };
+
+     spawn();
+     titleEffectInterval = setInterval(spawn, rate);
+ }
+
+ function syncLevelAvatarSize() {
+     const avatar = document.getElementById('userLevelIcon');
+     if (!avatar) return;
+     const stats = document.querySelector('.rpg-wrap .rpg-stats');
+     if (!stats) return;
+     const h = stats.offsetHeight || 0;
+     if (!h) return;
+     const size = h;
+     avatar.style.width = size + 'px';
+     avatar.style.height = size + 'px';
+ }
+
+ function bindAvatarAutoResizeOnce() {
+     if (bindAvatarAutoResizeOnce.bound) return;
+     bindAvatarAutoResizeOnce.bound = true;
+
+     let t = null;
+     window.addEventListener('resize', () => {
+         if (t) clearTimeout(t);
+         t = setTimeout(() => {
+             syncLevelAvatarSize();
+         }, 120);
+     });
+ }
+
+ function getAvailableUserTitles() {
+     const lvl = Number(appState.level) || 1;
+     return USER_TITLES.filter(t => !t.minLevel || lvl >= t.minLevel);
+ }
+
+ function getUserTitleLabelById(id) {
+     const s = String(id || '').trim();
+     const found = USER_TITLES.find(t => t.id === s);
+     return found ? (found.label || '') : '';
+ }
+
+ function ensureUserTitleBadge() {
+     const el = document.getElementById('userTitleBadge');
+     return el || null;
+ }
+
+ function closeUserTitlePicker() {
+     const modal = document.getElementById('userTitleModal');
+     if (modal) modal.remove();
+ }
+
+ async function openUserTitlePicker() {
+    if (document.getElementById('userTitleModal')) return;
+
+     const modal = document.createElement('div');
+     modal.id = 'userTitleModal';
+     modal.className = 'modal';
+     modal.style.display = 'block';
+
+     const box = document.createElement('div');
+    box.className = 'modal-content title-picker-modal';
+
+    const lvl = Number(appState.level) || 1;
+    const allTitles = USER_TITLES.filter(t => t.id);
+    const selected = String(appState.userTitleId || '').trim();
+
+    box.innerHTML = `
+        <div class="modal-header">
+            <h3>ტიტული (დონე: ${lvl})</h3>
+            <button class="modal-close" type="button" id="titleModalClose">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="title-picker-list" id="titlePickerList"></div>
+        </div>
+         <div class="modal-footer">
+             <button class="modal-btn cancel-btn" type="button" id="titleClearBtn">წაშლა</button>
+             <button class="modal-btn confirm-btn" type="button" id="titleCancelBtn">დახურვა</button>
+         </div>
+     `;
+
+     modal.appendChild(box);
+     document.body.appendChild(modal);
+
+     const list = document.getElementById('titlePickerList');
+    if (list) {
+        allTitles.forEach(t => {
+            const minLevel = Number(t.minLevel) || 1;
+            const locked = lvl < minLevel;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'title-picker-item' + (t.id === selected ? ' selected' : '') + (locked ? ' locked' : '');
+            btn.textContent = locked ? (t.label + ' 🔒') : t.label;
+
+            btn.addEventListener('click', async () => {
+                if (locked) {
+                    showNotification('გაიხსნება დონეზე: ' + minLevel, 'info');
+                    return;
+                }
+                appState.userTitleId = t.id;
+                renderUserTitleBadge();
+                await saveToSupabase();
+                closeUserTitlePicker();
+            });
+
+            list.appendChild(btn);
+        });
+    }
+
+     const closeBtn = document.getElementById('titleModalClose');
+     if (closeBtn) closeBtn.addEventListener('click', closeUserTitlePicker);
+
+     const cancelBtn = document.getElementById('titleCancelBtn');
+     if (cancelBtn) cancelBtn.addEventListener('click', closeUserTitlePicker);
+
+     const clearBtn = document.getElementById('titleClearBtn');
+     if (clearBtn) {
+         clearBtn.addEventListener('click', async () => {
+             appState.userTitleId = '';
+             renderUserTitleBadge();
+             await saveToSupabase();
+             closeUserTitlePicker();
+         });
+     }
+
+     modal.addEventListener('click', (e) => {
+         if (e.target === modal) closeUserTitlePicker();
+     });
+ }
+
+ async function renderUserTitleBadge() {
+     const el = ensureUserTitleBadge();
+     if (!el) return;
+
+     const label = getUserTitleLabelById(appState.userTitleId);
+     const isEmpty = !String(label).trim();
+     el.classList.toggle('is-empty', isEmpty);
+     el.textContent = isEmpty ? '＋ ტიტული' : label;
+     el.title = isEmpty ? 'დააჭირე ტიტულის ასარჩევად' : 'ტიტულის შეცვლა';
+
+     applyUserTitleEffect(appState.userTitleId);
+
+     if (!el.dataset.bound) {
+         el.dataset.bound = '1';
+         const open = async () => {
+             await openUserTitlePicker();
+         };
+         el.addEventListener('click', open);
+         el.addEventListener('keydown', (e) => {
+             if (e.key === 'Enter' || e.key === ' ') {
+                 e.preventDefault();
+                 open();
+             }
+         });
+         el.setAttribute('role', 'button');
+         el.setAttribute('tabindex', '0');
+     }
+ }
 
 // Основные данные приложения с категориями
 const taskCategories = {
@@ -354,6 +722,13 @@ function openSpinModal() {
     });
 
     const canvas = document.getElementById('spinCanvas');
+    const size = Math.max(220, Math.min(320, Math.floor(Math.min(window.innerWidth || 320, 480) * 0.78)));
+    if (canvas) {
+        canvas.width = size;
+        canvas.height = size;
+        canvas.style.width = size + 'px';
+        canvas.style.height = size + 'px';
+    }
     const ctx = canvas.getContext('2d');
     const center = canvas.width / 2;
     const radius = center - 8;
@@ -576,6 +951,145 @@ async function fetchPendingTasksForUser(targetUserId) {
     }
 }
 
+async function fetchUserDailyTasksForAdmin(targetUserId) {
+    if (!isAdminUser) return [];
+    try {
+        const { data, error } = await window.sb.rpc('admin_get_user_daily_tasks', {
+            target_user_id_param: targetUserId
+        });
+        if (error) {
+            if (!isMissingRpcError(error)) {
+                console.error('Ошибка RPC admin_get_user_daily_tasks:', error);
+            }
+            return [];
+        }
+        return Array.isArray(data) ? data : [];
+    } catch (e) {
+        console.error('Ошибка вызова RPC admin_get_user_daily_tasks:', e);
+        return [];
+    }
+}
+
+async function openAdminHistoryModal(targetUserId) {
+    if (!isAdminUser) return;
+    const uid = String(targetUserId || '').trim();
+    if (!uid) return;
+
+    try {
+        // 1) Prefer RPC (bypasses RLS in a controlled way if configured)
+        const viaRpc = await fetchUserDailyTasksForAdmin(uid);
+        if (Array.isArray(viaRpc) && viaRpc.length) {
+            showAdminUserHistoryModal(uid, viaRpc);
+            return;
+        }
+
+        // 2) Fallback: direct read (often blocked by RLS for other users)
+        const { data, error } = await window.sb
+            .from('user_data')
+            .select('daily_tasks')
+            .eq('user_id', uid)
+            .limit(1);
+
+        if (error) {
+            console.error('Ошибка загрузки истории пользователя:', error);
+            showNotification('ისტორიის ჩატვირთვა ვერ მოხერხდა', 'error');
+            return;
+        }
+
+        const firstRow = Array.isArray(data) && data.length ? data[0] : null;
+        const rows = (firstRow && Array.isArray(firstRow.daily_tasks)) ? firstRow.daily_tasks : [];
+        if (!rows.length) {
+            showNotification('ისტორია ცარიელია ან არ გაქვს წვდომა (RLS/RPC)', 'error');
+        }
+        showAdminUserHistoryModal(uid, rows);
+    } catch (e) {
+        console.error('Ошибка загрузки истории пользователя:', e);
+        showNotification('ისტორიის ჩატვირთვა ვერ მოხერხდა', 'error');
+    }
+}
+
+function showAdminUserHistoryModal(targetUserId, historyRows) {
+    if (document.getElementById('adminUserHistoryModal')) return;
+
+    const modal = document.createElement('div');
+    modal.id = 'adminUserHistoryModal';
+    modal.style.position = 'fixed';
+    modal.style.top = '0';
+    modal.style.left = '0';
+    modal.style.width = '100%';
+    modal.style.height = '100%';
+    modal.style.background = 'rgba(0,0,0,0.6)';
+    modal.style.zIndex = '100000';
+    modal.style.display = 'flex';
+    modal.style.alignItems = 'center';
+    modal.style.justifyContent = 'center';
+
+    const box = document.createElement('div');
+    box.style.background = 'white';
+    box.style.borderRadius = '14px';
+    box.style.padding = '18px';
+    box.style.maxWidth = '820px';
+    box.style.width = '92%';
+    box.style.maxHeight = '85vh';
+    box.style.overflow = 'auto';
+    box.style.boxShadow = '0 18px 40px rgba(0,0,0,0.35)';
+
+    const rows = Array.isArray(historyRows) ? historyRows : [];
+    const alias = (adminUsersOverview.find(x => String(x.user_id) === String(targetUserId))?.alias) || '';
+    const title = alias ? `${alias} — история` : 'История пользователя';
+    const subtitle = String(targetUserId || '');
+
+    const renderEntry = (e) => {
+        const type = e?.type ? String(e.type) : '';
+        const date = e?.date ? String(e.date) : '';
+        const desc = e?.description ? String(e.description) : (e?.taskName ? String(e.taskName) : '');
+        const points = (typeof e?.points !== 'undefined') ? `pts: ${e.points}` : '';
+        const xp = (typeof e?.xp !== 'undefined') ? `XP: ${e.xp}` : '';
+        const extra = [points, xp].filter(Boolean).join(', ');
+        return `
+            <div style="padding:10px 12px; border-top:1px solid rgba(0,0,0,0.06);">
+                <div style="display:flex; justify-content:space-between; gap:10px;">
+                    <div style="font-weight:800; color:#111;">${desc || '(без описания)'}</div>
+                    <div style="color:#666; font-size:12px; white-space:nowrap;">${date}</div>
+                </div>
+                <div style="color:#666; font-size:12px; margin-top:4px;">${type}${extra ? ' — ' + extra : ''}</div>
+            </div>
+        `;
+    };
+
+    box.innerHTML = `
+        <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px;">
+            <div>
+                <div style="font-weight:900; font-size:16px;">${title}</div>
+                <div style="color:#666; font-size:12px; margin-top:2px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;">${subtitle}</div>
+            </div>
+            <button id="closeAdminUserHistoryBtn" style="padding:8px 12px; background:#111; color:#fff; border:none; border-radius:10px; cursor:pointer;">Закрыть</button>
+        </div>
+        <div style="height:1px; background: rgba(0,0,0,0.08); margin: 12px 0;"></div>
+        <div style="border:1px solid rgba(0,0,0,0.08); border-radius:12px; overflow:hidden; background:#fff;">
+            ${rows.length ? rows.map(renderEntry).join('') : '<div style="padding:12px; color:#666;">История пустая</div>'}
+        </div>
+    `;
+
+    modal.appendChild(box);
+    document.body.appendChild(modal);
+
+    const closeBtn = document.getElementById('closeAdminUserHistoryBtn');
+    if (closeBtn) {
+        closeBtn.addEventListener('click', () => {
+            const m = document.getElementById('adminUserHistoryModal');
+            if (m) m.remove();
+        });
+    }
+
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) {
+            const m = document.getElementById('adminUserHistoryModal');
+            if (m) m.remove();
+        }
+    });
+}
+
 async function adminApprovePendingTask(pendingTaskId, comment) {
     if (!isAdminUser) return false;
     try {
@@ -755,50 +1269,115 @@ function showPendingRewardsModal() {
          <button id="claimPendingRewardBtn" class="claim-button">მიღება</button>
      `;
 
-     modal.appendChild(box);
-     document.body.appendChild(modal);
+    modal.appendChild(box);
+    document.body.appendChild(modal);
 
-     const btn = document.getElementById('claimPendingRewardBtn');
-     if (btn) {
-         btn.addEventListener('click', async () => {
-             btn.disabled = true;
-             await claimNextPendingReward();
+    const btn = document.getElementById('claimPendingRewardBtn');
+    if (btn) {
+        btn.addEventListener('click', async () => {
+            btn.disabled = true;
+            await claimNextPendingReward();
+        });
+    }
+ }
+
+ async function claimPendingRewardViaRpc(rewardId) {
+     try {
+         const { data, error } = await window.sb.rpc('claim_pending_reward', {
+             reward_id_param: String(rewardId || '')
          });
+         if (error) {
+             if (!isMissingRpcError(error)) {
+                 console.error('Ошибка RPC claim_pending_reward:', error, data);
+             }
+             return { ok: false, missingRpc: isMissingRpcError(error) };
+         }
+         if (data && data.success === false) {
+             return { ok: false, missingRpc: false, data };
+         }
+         return { ok: true, missingRpc: false, data };
+     } catch (e) {
+         console.error('Ошибка вызова RPC claim_pending_reward:', e);
+         return { ok: false, missingRpc: false };
      }
  }
 
  async function claimNextPendingReward() {
+     if (pendingRewardClaimInProgress) return;
+
      const reward = appState.pendingRewards && appState.pendingRewards[0];
      if (!reward) return;
 
-     if (typeof appState.totalPoints !== 'number') {
-         appState.totalPoints = parseFloat(appState.totalPoints) || 0;
+     const rewardId = String(reward.id || '').trim();
+     if (rewardId) {
+         if (!Array.isArray(appState.claimedRewardIds)) appState.claimedRewardIds = [];
+         if (appState.claimedRewardIds.includes(rewardId)) {
+             appState.pendingRewards = appState.pendingRewards.slice(1);
+             await saveToSupabase();
+             const modal = document.getElementById('pendingRewardModal');
+             if (modal) modal.remove();
+             if (appState.pendingRewards.length > 0) showPendingRewardsModal();
+             return;
+         }
      }
-     appState.totalPoints += Number(reward.points) || 0;
-     updatePointsDisplay();
 
-     const xpAmount = Number(reward.xp) || 0;
-     if (xpAmount > 0) {
-         await addXP(xpAmount, 'admin_reward');
-     } else {
+     pendingRewardClaimInProgress = true;
+
+     try {
+         // Prefer atomic server-side claim (prevents double-claim)
+         if (rewardId) {
+             const res = await claimPendingRewardViaRpc(rewardId);
+             if (res.ok) {
+                 const modal = document.getElementById('pendingRewardModal');
+                 if (modal) modal.remove();
+                 await loadFromSupabase();
+                 return;
+             }
+             // If RPC exists but returned logical error, stop here
+             if (!res.missingRpc) {
+                 showNotification('ჯილდოს მიღება ვერ მოხერხდა', 'error');
+                 return;
+             }
+         }
+
+         if (typeof appState.totalPoints !== 'number') {
+             appState.totalPoints = parseFloat(appState.totalPoints) || 0;
+         }
+         appState.totalPoints += Number(reward.points) || 0;
+         updatePointsDisplay();
+
+         const xpAmount = Number(reward.xp) || 0;
+         if (xpAmount > 0) {
+             await addXP(xpAmount, 'admin_reward');
+         } else {
+             await saveToSupabase();
+         }
+
+         appState.history.unshift({
+             description: `ადმინის ჯილდო: ${reward.description || ''}`,
+             points: Math.abs(Number(reward.points) || 0),
+             date: new Date().toISOString(),
+             type: 'admin'
+         });
+
+         if (rewardId) {
+             if (!Array.isArray(appState.claimedRewardIds)) appState.claimedRewardIds = [];
+             if (!appState.claimedRewardIds.includes(rewardId)) {
+                 appState.claimedRewardIds.push(rewardId);
+             }
+         }
+
+         appState.pendingRewards = appState.pendingRewards.slice(1);
          await saveToSupabase();
-     }
 
-     appState.history.unshift({
-         description: `ადმინის ჯილდო: ${reward.description || ''}`,
-         points: Math.abs(Number(reward.points) || 0),
-         date: new Date().toISOString(),
-         type: 'admin'
-     });
+         const modal = document.getElementById('pendingRewardModal');
+         if (modal) modal.remove();
 
-     appState.pendingRewards = appState.pendingRewards.slice(1);
-     await saveToSupabase();
-
-     const modal = document.getElementById('pendingRewardModal');
-     if (modal) modal.remove();
-
-     if (appState.pendingRewards.length > 0) {
-         showPendingRewardsModal();
+         if (appState.pendingRewards.length > 0) {
+             showPendingRewardsModal();
+         }
+     } finally {
+         pendingRewardClaimInProgress = false;
      }
  }
 
@@ -1022,19 +1601,20 @@ async function setUserAlias(targetUserId, alias) {
     }
 }
 
-// ТОВАРЫ МАГАЗИНА С ЛИМИТАМИ
-const shopItems = [
-    { id: 'metro', name: 'Metro', price: 8, limit: '1/week', type: 'weekly', max: 1, minLevel: 1, oneTime: false },
-    { id: 'vr', name: 'VR 20 min', price: 5, limit: '10/day', type: 'daily', max: 10, minLevel: 1, oneTime: false },
-    { id: 'meal', name: 'Get meal', price: 10, limit: '2/day', type: 'daily', max: 2, minLevel: 1, oneTime: false },
-    { id: 'movie', name: 'Any movie together', price: 15, limit: '2/week', type: 'weekly', max: 2, minLevel: 1, oneTime: false },
-    { id: 'new_game', name: 'New Game', price: 20, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
-    { id: 'red_bull', name: 'Red Bull', price: 20, limit: '1/day', type: 'daily', max: 1, minLevel: 1, oneTime: false },
-    { id: 'money_temu', name: '5 GEL на Temu', price: 50, limit: '1/week', type: 'weekly', max: 1, minLevel: 1, oneTime: false },
-    { id: 'day_off', name: 'Day Off', price: 150, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
-    { id: 'admin_hour', name: 'Админ на час', price: 100, limit: 'unlimited', type: 'none', minLevel: 5, oneTime: true },
-    { id: 'butler_breakfast', name: 'Обед и кофе в кровати от дворецкого', price: 60, limit: 'unlimited', type: 'none', minLevel: 5, oneTime: true }
-];
+ // ТОВАРЫ МАГАЗИНА С ЛИМИТАМИ
+ const shopItems = [
+     { id: 'vr', name: '🥽 VR 20 წთ', price: 5, limit: '10/day', type: 'daily', max: 10, minLevel: 1, oneTime: false },
+     { id: 'movie', name: '🎬 ფილმი ერთად', price: 15, limit: '2/week', type: 'weekly', max: 2, minLevel: 1, oneTime: false },
+     { id: 'new_game', name: '🎮 ახალი თამაში', price: 20, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
+     { id: 'red_bull', name: '🧃 Red Bull', price: 20, limit: '1/day', type: 'daily', max: 1, minLevel: 1, oneTime: false },
+     { id: 'money_temu', name: '🛍️ 5 GEL Temu-ზე', price: 50, limit: '1/week', type: 'weekly', max: 1, minLevel: 1, oneTime: false },
+     { id: 'silent_agreement', name: '🤫 ჩუმი თანხმობა', description: 'ნებისმიერი კამათის მოგება მომდევნო 10 საათში — მე უბრალოდ ვაღიარებ შენს სიმართლეს, განხილვის გარეშე.', price: 80, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
+     { id: 'spa_salon', name: '💆‍♀️ SPA სალონი', description: 'სახის მოვლა + მასაჟი', price: 85, limit: 'unlimited', type: 'none', minLevel: 4, oneTime: true },
+     { id: 'magic_nightstand', name: '🪄🛏️ ტუმბოჩკა-სამობრანკა', description: '5 დღის განმავლობაში: ტუმბოჩკას დაალაგებს “დვორეცკი”, და წყალი თვითონ შეივსება.', price: 200, limit: '1/week', type: 'weekly', max: 1, minLevel: 1, oneTime: false },
+     { id: 'day_off', name: '🌴 დასვენების დღე', price: 150, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
+     { id: 'admin_hour', name: '⚙️ ადმინი 1 საათით', price: 100, limit: 'unlimited', type: 'none', minLevel: 5, oneTime: true },
+     { id: 'butler_breakfast', name: '☕🍳 ყავა+საუზმე საწოლში', price: 60, limit: 'unlimited', type: 'none', minLevel: 5, oneTime: true }
+ ];
 
 function getShopPurchasedMap() {
     if (!appState.dailyData || typeof appState.dailyData !== 'object') {
@@ -1536,17 +2116,145 @@ function showAchievementNotification(achievement) {
 }
 
 // --- UI-ФУНКЦИИ ДЛЯ RPG-СИСТЕМЫ ---
-
+ 
 // Обновление отображения XP и уровня
+function isLevelIconImageRef(val) {
+    if (!val) return false;
+    const s = String(val).trim();
+    return /^data:image\//i.test(s) || /^https?:\/\//i.test(s);
+}
+ 
+async function fileToResizedDataUrl(file) {
+    const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(reader.error || new Error('File read error'));
+        reader.readAsDataURL(file);
+    });
+ 
+    const img = await new Promise((resolve, reject) => {
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.onerror = () => reject(new Error('Image load error'));
+        i.src = dataUrl;
+    });
+ 
+    const maxSize = 64;
+    const w = img.naturalWidth || img.width || maxSize;
+    const h = img.naturalHeight || img.height || maxSize;
+    const scale = Math.min(1, maxSize / Math.max(w, h));
+    const outW = Math.max(1, Math.round(w * scale));
+    const outH = Math.max(1, Math.round(h * scale));
+ 
+    const canvas = document.createElement('canvas');
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, outW, outH);
+    ctx.drawImage(img, 0, 0, outW, outH);
+ 
+    try {
+        return canvas.toDataURL('image/webp', 0.85);
+    } catch (e) {
+        return canvas.toDataURL('image/jpeg', 0.85);
+    }
+}
+ 
 function updateXPDisplay() {
     const progress = getLevelProgress();
-    
+     
     // Обновляем уровень
     const levelElement = document.getElementById('userLevel');
     if (levelElement) {
         levelElement.textContent = progress.currentLevel;
     }
-    
+
+    const levelIconEl = document.getElementById('userLevelIcon');
+    if (levelIconEl) {
+        const val = appState.levelIcon || '';
+        const isEmpty = !String(val).trim();
+        const isImg = isLevelIconImageRef(val);
+        levelIconEl.classList.toggle('has-image', isImg);
+        levelIconEl.classList.toggle('is-empty', isEmpty);
+        if (isImg) {
+            const safeSrc = String(val).trim();
+            levelIconEl.textContent = '';
+            const img = document.createElement('img');
+            img.alt = '';
+            img.src = safeSrc;
+            levelIconEl.appendChild(img);
+            levelIconEl.title = 'აიკონის შეცვლა';
+        } else {
+            if (isEmpty) {
+                levelIconEl.textContent = '📷';
+                levelIconEl.title = 'დააჭირე აიკონის დასაყენებლად';
+            } else {
+                levelIconEl.textContent = String(val || '').trim();
+                levelIconEl.title = 'აიკონის შეცვლა';
+            }
+        }
+
+        if (!levelIconEl.dataset.bound) {
+            levelIconEl.dataset.bound = '1';
+
+            const pickImage = async () => {
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.accept = 'image/*';
+                input.style.display = 'none';
+                document.body.appendChild(input);
+
+                const cleanup = () => {
+                    try { input.remove(); } catch (e) {}
+                };
+
+                input.addEventListener('change', async () => {
+                    try {
+                        const file = input.files && input.files[0];
+                        if (!file) {
+                            cleanup();
+                            return;
+                        }
+                        const resized = await fileToResizedDataUrl(file);
+                        appState.levelIcon = resized;
+                        updateXPDisplay();
+                        await saveToSupabase();
+                    } catch (e) {
+                        console.error(e);
+                        showNotification('სურათის ატვირთვის შეცდომა', 'error');
+                    } finally {
+                        cleanup();
+                    }
+                }, { once: true });
+
+                input.click();
+            };
+
+            const edit = async () => {
+                const ok = confirm('აიკონის შეცვლა: გსურს სურათის არჩევა გალერიიდან?');
+                if (ok) {
+                    await pickImage();
+                    return;
+                }
+
+                const url = prompt('სურათის ლინკი (ან დატოვე ცარიელი რომ წაშალო):', isLevelIconImageRef(appState.levelIcon) ? appState.levelIcon : '');
+                if (url === null) return;
+                const next = String(url || '').trim();
+                appState.levelIcon = next;
+                updateXPDisplay();
+                await saveToSupabase();
+            };
+
+            levelIconEl.addEventListener('click', edit);
+            levelIconEl.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    edit();
+                }
+            });
+        }
+    }
+     
     // Обновляем прогресс-бар
     const xpFillElement = document.getElementById('xpFill');
     if (xpFillElement) {
@@ -1560,6 +2268,10 @@ function updateXPDisplay() {
         currentXPElement.textContent = progress.currentXP;
         nextLevelXPElement.textContent = progress.nextLevelXP;
     }
+
+    renderUserTitleBadge();
+    bindAvatarAutoResizeOnce();
+    syncLevelAvatarSize();
 }
 
 // Отображение достижений
@@ -1828,8 +2540,9 @@ function activateX2Button() {
     const finalBonusTask = tasks.find(t => t.id === appState.dailyBonusId);
     console.log('✅ X2 активирован для задачи:', finalBonusTask ? finalBonusTask.name : appState.dailyBonusId);
     
-    // Показываем уведомление
-    showNotification('🔥 X2 გააქტიურდა', 'success');
+    const taskNameForUi = finalBonusTask ? finalBonusTask.name : 'დავალება';
+    showNotification('🔥 X2 გააქტიურდა: ' + taskNameForUi, 'success');
+    showX2ActivatedModal(taskNameForUi);
     
     // Обновляем интерфейс
     renderDailyTasks();
@@ -2226,6 +2939,9 @@ async function saveToSupabase() {
             x2ButtonActive: appState.x2ButtonActive,
             x2ButtonTaskId: appState.x2ButtonTaskId,
             pendingRewards: appState.pendingRewards || [],
+            claimedRewardIds: appState.claimedRewardIds || [],
+            levelIcon: appState.levelIcon || '',
+            userTitleId: appState.userTitleId || '',
             lastSpinAt: appState.lastSpinAt || null
         },
         purchase_history: appState.purchaseHistory
@@ -2283,6 +2999,9 @@ async function loadFromSupabase() {
         appState.purchaseHistory = data.purchase_history || [];
 
         appState.pendingRewards = (data.settings && Array.isArray(data.settings.pendingRewards)) ? data.settings.pendingRewards : [];
+        appState.claimedRewardIds = (data.settings && Array.isArray(data.settings.claimedRewardIds)) ? data.settings.claimedRewardIds : [];
+        appState.levelIcon = (data.settings && typeof data.settings.levelIcon === 'string') ? data.settings.levelIcon : '';
+        appState.userTitleId = (data.settings && typeof data.settings.userTitleId === 'string') ? data.settings.userTitleId : '';
         
         // Загружаем RPG-данные
         appState.totalXP = data.total_xp || 0;
@@ -2307,6 +3026,8 @@ async function loadFromSupabase() {
         
         // Обновляем отображение XP и достижений
         updateXPDisplay();
+
+        renderUserTitleBadge();
 
         updateHeaderTitle();
 
@@ -2881,7 +3602,7 @@ function renderDailyTasks() {
             // Формируем текст поинтов с учетом бонуса
             let pointsText = task.points + ' pts';
             if (appState.x2ButtonActive && appState.x2ButtonTaskId === task.id) {
-                pointsText = task.points + ' pts 🔥 X2 АКТИВЕН';
+                pointsText = task.points + ' pts <span class="x2-badge">X2</span>';
             }
             
             // Формируем текст лимитов
@@ -3091,7 +3812,7 @@ function renderHistory() {
         // Формируем описание
         let description = entry.taskName || entry.description || 'უცნობი ოპერაცია';
         
-        entryDiv.innerHTML = '<div class="history-left"><span class="history-icon">' + icon + '</span><div class="history-info"><strong>' + description + '</strong><small>' + dateStr + ' ' + timeStr + '</small></div></div><div class="history-right"><span class="history-amount" style="color: ' + (colorClass === 'positive' ? '#28a745' : colorClass === 'purchase' ? '#dc3545' : colorClass === 'admin' ? '#6c757d' : '#ff6b6b') + '; font-weight: bold;">' + sign + entry.points + ' pts</span></div>';
+        entryDiv.innerHTML = '<div class="history-left"><span class="history-icon">' + icon + '</span><div class="history-info"><strong>' + description + '</strong><small>' + dateStr + ' ' + timeStr + '</small></div></div><div class="history-right"><span class="history-amount" style="color: ' + (colorClass === 'positive' ? '#28a745' : colorClass === 'purchase' ? '#dc3545' : colorClass === 'admin' ? '#6c757d' : '#ff6b6b') + '; font-weight: bold;">' + sign + entry.points + ' ქულა</span></div>';
         
         historyContent.appendChild(entryDiv);
     });
@@ -3168,13 +3889,13 @@ function renderHistory() {
         entryDiv.classList.add(colorClass);
         
         const date = new Date(entry.date);
-        const dateStr = date.toLocaleDateString('ru-RU');
-        const timeStr = date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        const dateStr = date.toLocaleDateString('ka-GE');
+        const timeStr = date.toLocaleTimeString('ka-GE', { hour: '2-digit', minute: '2-digit' });
         
         // Формируем описание
-        let description = entry.taskName || entry.description || 'Неизвестная операция';
+        let description = entry.taskName || entry.description || 'უცნობი ოპერაცია';
         
-        entryDiv.innerHTML = '<div class="history-left"><span class="history-icon">' + icon + '</span><div class="history-info"><strong>' + description + '</strong><small>' + dateStr + ' ' + timeStr + '</small></div></div><div class="history-right"><span class="history-amount" style="color: ' + (colorClass === 'positive' ? '#28a745' : colorClass === 'purchase' ? '#dc3545' : colorClass === 'admin' ? '#6c757d' : '#ff6b6b') + '; font-weight: bold;">' + sign + entry.points + ' pts</span></div>';
+        entryDiv.innerHTML = '<div class="history-left"><span class="history-icon">' + icon + '</span><div class="history-info"><strong>' + description + '</strong><small>' + dateStr + ' ' + timeStr + '</small></div></div><div class="history-right"><span class="history-amount" style="color: ' + (colorClass === 'positive' ? '#28a745' : colorClass === 'purchase' ? '#dc3545' : colorClass === 'admin' ? '#6c757d' : '#ff6b6b') + '; font-weight: bold;">' + sign + entry.points + ' ქულა</span></div>';
         
         historyContent.appendChild(entryDiv);
     });
@@ -3241,9 +3962,9 @@ function renderShop() {
         // Формируем описание
         let description = '';
         if (item.id === 'money_temu') {
-            description = '5 GEL на Temu (эквивалент 50 поинтов)';
+            description = '5 GEL Temu-ზე (50 ქულა)';
         } else {
-            description = item.name;
+            description = item.description || item.name;
         }
         
         // Определяем текст кнопки
@@ -3253,7 +3974,7 @@ function renderShop() {
         } else if (isPurchased) {
             buttonText = 'შეძენილია';
         } else if (!canAfford) {
-            buttonText = 'არასაკმარისი pts';
+            buttonText = 'არასაკმარისი ქულა';
         } else if (!limitInfo.canBuy && limitInfo.period !== 'unlimited' && limitInfo.maxCount > 0) {
             buttonText = 'ლიმიტი ამოიწურა';
         }
@@ -3265,7 +3986,7 @@ function renderShop() {
             ? '<div class="shop-limit">ერთჯერადი შეძენა</div>'
             : '';
 
-        shopItem.innerHTML = '<div class="shop-header"><h3>' + item.name + '</h3><div class="shop-price">' + item.price + ' pts</div></div><div class="shop-description">' + description + '</div>' + lockLine + oneTimeLine + '<div class="shop-limit">' + getPurchaseLimitText(limitInfo) + '</div><button class="buy-btn" data-item-id="' + item.id + '"' + (canBuy ? '' : ' disabled') + '>' + buttonText + '</button>';
+        shopItem.innerHTML = '<div class="shop-header"><h3>' + item.name + '</h3><div class="shop-price">' + item.price + ' ქულა</div></div><div class="shop-description">' + description + '</div>' + lockLine + oneTimeLine + '<div class="shop-limit">' + getPurchaseLimitText(limitInfo) + '</div><button class="buy-btn" data-item-id="' + item.id + '"' + (canBuy ? '' : ' disabled') + '>' + buttonText + '</button>';
         
         shopGrid.appendChild(shopItem);
     });
@@ -3348,7 +4069,9 @@ function showConfirmModal(item) {
     
     let description = item.name;
     if (item.id === 'money_temu') {
-        description = '5 GEL на Temu (эквивалент 50 поинтов)';
+        description = '5 GEL Temu-ზე (50 ქულა)';
+    } else if (item.description) {
+        description = item.description;
     }
     modalItemDescription.textContent = description;
     
@@ -3449,11 +4172,13 @@ async function confirmPurchase() {
     
     let description = item.name;
     if (item.id === 'money_temu') {
-        description = '5 GEL на Temu (эквивалент 50 поинтов)';
+        description = '5 GEL Temu-ზე (50 ქულა)';
+    } else if (item.description) {
+        description = item.description;
     }
     
     console.log('Покупка завершена успешно!');
-    showNotification('შეძენილია: ' + description + '! -' + item.price + ' pts', 'success');
+    showNotification('შეძენილია: ' + description + '! -' + item.price + ' ქულა', 'success');
 }
 
 // --- АДМИН-ПАНЕЛЬ ---
@@ -3743,9 +4468,10 @@ function renderAdminPanel() {
             <div style="max-width: 820px; margin: 0 auto;">
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
                     <h3 style="margin:0;">Пользователи</h3>
-                    <button id="adminRefreshUsersBtn" style="padding: 8px 14px; background: #222; color: white; border: none; border-radius: 10px; cursor: pointer;">
-                        Обновить
-                    </button>
+                    <div style="display:flex; gap:8px;">
+                        <button id="adminUsersHistoryBtn" style="padding: 8px 14px; background: #667eea; color: white; border: none; border-radius: 10px; cursor: pointer;">История пользователей</button>
+                        <button id="adminRefreshUsersBtn" style="padding: 8px 14px; background: #222; color: white; border: none; border-radius: 10px; cursor: pointer;">Обновить</button>
+                    </div>
                 </div>
                 <div id="adminUsersTable" style="border:1px solid rgba(0,0,0,0.08); border-radius: 12px; overflow:hidden; background:#fff;"></div>
                 <div id="adminUsersHint" style="margin-top:8px; color:#666; font-size: 12px;"></div>
@@ -3756,7 +4482,10 @@ function renderAdminPanel() {
             <div style="max-width: 820px; margin: 0 auto;">
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
                     <h3 style="margin:0;">Задачи на проверке</h3>
-                    <button id="adminRefreshPendingBtn" style="padding: 8px 14px; background: #222; color: white; border: none; border-radius: 10px; cursor: pointer;">Обновить</button>
+                    <div style="display:flex; gap:8px;">
+                        <button id="adminShowHistoryBtn" style="padding: 8px 14px; background: #667eea; color: white; border: none; border-radius: 10px; cursor: pointer;">История</button>
+                        <button id="adminRefreshPendingBtn" style="padding: 8px 14px; background: #222; color: white; border: none; border-radius: 10px; cursor: pointer;">Обновить</button>
+                    </div>
                 </div>
                 <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom: 12px;">${pendingUsersHtml}</div>
                 <div id="adminPendingTasks" style="border:1px solid rgba(0,0,0,0.08); border-radius: 12px; overflow:hidden; background:#fff;"></div>
@@ -3920,7 +4649,9 @@ function renderAdminPanel() {
                 const uid = btn.getAttribute('data-user-id');
                 const input = document.getElementById('adminRewardUserId');
                 if (input) input.value = uid;
+                adminSelectedUserId = uid;
                 showNotification('user_id подставлен в форму награды', 'success');
+                renderAdminPanel();
             });
         });
 
@@ -3960,6 +4691,29 @@ function renderAdminPanel() {
     }
 
     const pendingEl = document.getElementById('adminPendingTasks');
+    const showHistoryBtn = document.getElementById('adminShowHistoryBtn');
+    const usersHistoryBtn = document.getElementById('adminUsersHistoryBtn');
+
+    const openSelectedUserHistory = async () => {
+        if (!adminSelectedUserId) {
+            showNotification('აირჩიე მომხმარებელი სიისგან', 'error');
+            return;
+        }
+        await openAdminHistoryModal(adminSelectedUserId);
+    };
+
+    if (usersHistoryBtn) {
+        usersHistoryBtn.addEventListener('click', async () => {
+            await openSelectedUserHistory();
+        });
+    }
+
+    if (showHistoryBtn) {
+        showHistoryBtn.addEventListener('click', async () => {
+            await openSelectedUserHistory();
+        });
+    }
+
     const renderPendingTasks = (rows) => {
         if (!pendingEl) return;
         if (!adminSelectedUserId) {
