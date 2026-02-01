@@ -30,10 +30,19 @@ const X3_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 const DEBUG_MODE = (() => {
     try {
-        return new URLSearchParams(window.location.search).has('debug');
+        const url = new URL(window.location.href);
+        return url.searchParams.get('debug') === '1';
     } catch {
         return false;
     }
+})();
+
+const ADMIN_EMAIL = (() => {
+    try {
+        const fromWindow = (typeof window !== 'undefined' && typeof window.ADMIN_EMAIL === 'string') ? window.ADMIN_EMAIL.trim() : '';
+        if (fromWindow) return fromWindow;
+    } catch {}
+    return 'pep6@list.ru';
 })();
 
 const IS_MOBILE = (() => {
@@ -1599,8 +1608,10 @@ Object.values(taskCategories).forEach(category => {
  let audioCtx;
 
  function isAdminEmail(email) {
-     return String(email || '').trim().toLowerCase() === String(ADMIN_EMAIL).trim().toLowerCase();
- }
+    const admin = String(ADMIN_EMAIL || '').trim().toLowerCase();
+    if (!admin) return false;
+    return String(email || '').trim().toLowerCase() === admin;
+}
 
  function isMissingRpcError(error) {
      if (!error) return false;
