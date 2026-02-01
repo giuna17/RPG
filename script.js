@@ -3527,6 +3527,7 @@ async function handleTaskComplete(e) {
 
 function renderAll() {
     updatePointsDisplay();
+    updateXPDisplay(); // Обновляем RPG-статистику включая титулы
     updateSpinButton();
     renderDailyTasks();
     renderHistory();
