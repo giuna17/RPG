@@ -45,6 +45,20 @@ const ADMIN_EMAIL = (() => {
     return 'pep6@list.ru';
 })();
 
+let isAdminUser = false;
+let adminUsersOverview = [];
+let adminPendingOverview = new Map();
+let adminSelectedUserId = null;
+let adminPendingPollTimer = null;
+let adminFormHasFocus = false;
+let adminFormDraft = {
+    rewardUserId: '',
+    rewardPoints: '',
+    rewardXp: '',
+    rewardDesc: '',
+    setBalance: ''
+};
+
 const IS_MOBILE = (() => {
     try {
         return window.matchMedia && window.matchMedia('(max-width: 600px)').matches;
