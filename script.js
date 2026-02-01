@@ -28,6 +28,7 @@ let appState = {
 };
 
 let pendingRewardClaimInProgress = false;
+let achievementRpcAvailable = true;
 
 const DAILY_DISCOUNT_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const DISCOUNT_DURATION_MS = 10 * 60 * 1000; // 10 минут на использование скидки
@@ -512,7 +513,7 @@ function clearTitleEffectLayer() {
 
     box.innerHTML = `
         <div class="modal-header">
-            <h3>ტიტული (დონე: ${lvl})</h3>
+            <h3>ტიტული (Level: ${lvl})</h3>
             <button class="modal-close" type="button" id="titleModalClose">&times;</button>
         </div>
         <div class="modal-body">
@@ -539,7 +540,7 @@ function clearTitleEffectLayer() {
 
             btn.addEventListener('click', async () => {
                 if (locked) {
-                    showNotification('გაიხსნება დონეზე: ' + minLevel, 'info');
+                    showNotification('გაიხსნება Level: ' + minLevel, 'info');
                     return;
                 }
                 appState.userTitleId = t.id;
@@ -3673,16 +3674,16 @@ function getPredefinedAchievements() {
         },
         {
             id: 'level_5',
-            name: 'მიაღწიე 5 დონეს',
-            description: 'მიაღწიე 5 დონეს',
+            name: 'მიაღწიე 5 Level',
+            description: 'მიაღწიე 5 Level',
             icon: '🏅',
             xp: 100,
             points: 50
         },
         {
             id: 'level_10',
-            name: 'მიაღწიე 10 დონეს',
-            description: 'მიაღწიე 10 დონეს',
+            name: 'მიაღწიე 10 Level',
+            description: 'მიაღწიე 10 Level',
             icon: '🏆',
             xp: 250,
             points: 100
@@ -3690,7 +3691,7 @@ function getPredefinedAchievements() {
         {
             id: 'level_20',
             name: 'გამოცდილი მოთამაშე',
-            description: 'მიაღწიე 20 დონეს',
+            description: 'მიაღწიე 20 Level',
             icon: '🏆',
             xp: 500,
             points: 200
@@ -3698,7 +3699,7 @@ function getPredefinedAchievements() {
         {
             id: 'veteran',
             name: 'ვეტერანი',
-            description: 'მიაღწიე 50 დონეს',
+            description: 'მიაღწიე 50 Level',
             icon: '🏅',
             xp: 1000,
             points: 300
@@ -4428,7 +4429,7 @@ function renderShop() {
         // Определяем текст кнопки
         let buttonText = 'ყიდვა';
         if (isLockedByLevel) {
-            buttonText = 'ხელმისაწვდომია lvl ' + minLevel;
+            buttonText = 'Available at Level ' + minLevel;
         } else if (isPurchased) {
             buttonText = 'შეძენილია';
         } else if (!canAfford) {
@@ -4438,7 +4439,7 @@ function renderShop() {
         }
 
         const lockLine = isLockedByLevel
-            ? '<div class="shop-limit">საჭიროა დონე: ' + minLevel + '</div>'
+            ? '<div class="shop-limit">Requires Level: ' + minLevel + '</div>'
             : '';
         const oneTimeLine = isOneTime
             ? '<div class="shop-limit">ერთჯერადი შეძენა</div>'
