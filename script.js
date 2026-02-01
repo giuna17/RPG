@@ -50,6 +50,47 @@ if (IS_MOBILE && !DEBUG_MODE) {
     } catch {}
 }
 
+let _renderDailyTasksRaf = null;
+let _renderHistoryRaf = null;
+
+let activeTabId = 'daily';
+
+function setActiveTabId(id) {
+    activeTabId = String(id || 'daily');
+}
+
+function isTabActive(id) {
+    return activeTabId === String(id);
+}
+
+function scheduleRenderDailyTasks() {
+    if (_renderDailyTasksRaf) return;
+    _renderDailyTasksRaf = requestAnimationFrame(() => {
+        _renderDailyTasksRaf = null;
+        if (!isTabActive('daily')) return;
+        renderDailyTasksNow();
+    });
+}
+
+function scheduleRenderHistory() {
+    if (_renderHistoryRaf) return;
+    _renderHistoryRaf = requestAnimationFrame(() => {
+        _renderHistoryRaf = null;
+        if (!isTabActive('history')) return;
+        renderHistoryNow();
+    });
+}
+
+function renderDailyTasks() {
+    if (!isTabActive('daily')) return;
+    scheduleRenderDailyTasks();
+}
+
+function renderHistory() {
+    if (!isTabActive('history')) return;
+    scheduleRenderHistory();
+}
+
 function withTimeout(promise, ms, label = 'request') {
     const timeout = new Promise((_, reject) => {
         setTimeout(() => reject(new Error(label + '_timeout')), ms);
@@ -317,6 +358,11 @@ function clearTitleEffectLayer() {
      const cfg = getTitleEffectConfig(titleId);
      const isMobile = (window.innerWidth || 0) <= 600;
      const key = cfg ? (JSON.stringify(cfg) + (isMobile ? ':m' : ':d')) : '';
+
+     if (isMobile && !DEBUG_MODE) {
+         clearTitleEffectLayer();
+         return;
+     }
      if (key === lastTitleEffectKey) return;
      lastTitleEffectKey = key;
 
@@ -1524,22 +1570,6 @@ Object.values(taskCategories).forEach(category => {
 });
 
  let audioCtx;
- let xpRpcAvailable = true;
- let achievementRpcAvailable = true;
- const ADMIN_EMAIL = 'pep6@list.ru';
- let isAdminUser = false;
- let adminUsersOverview = [];
- let adminPendingOverview = new Map();
- let adminSelectedUserId = null;
- let adminPendingPollTimer = null;
- let adminFormHasFocus = false;
- let adminFormDraft = {
-     rewardUserId: '',
-     rewardPoints: '',
-     rewardXp: '',
-     rewardDesc: '',
-     setBalance: ''
- };
 
  function isAdminEmail(email) {
      return String(email || '').trim().toLowerCase() === String(ADMIN_EMAIL).trim().toLowerCase();
@@ -3825,7 +3855,7 @@ async function handleTaskComplete(e) {
     await refreshMyPendingTasks();
 
     // Обновляем интерфейс
-    console.log('Обновляем интерфейс...');
+    if (DEBUG_MODE) console.log('Обновляем интерфейс...');
     updatePointsDisplay();
     updateXPDisplay(); // Обновляем RPG-статистику
     renderDailyTasks();
@@ -3849,38 +3879,28 @@ function renderAll() {
 }
 
 // Отрисовка ежедневных задач с категориями
-function renderDailyTasks() {
+function renderDailyTasksNow() {
     const dailyTasksContainer = document.getElementById('dailyTasks');
     if (!dailyTasksContainer) return;
     
     dailyTasksContainer.innerHTML = '';
-    
-    Object.entries(taskCategories).forEach(([categoryKey, category]) => {
-        const categoryDiv = document.createElement('div');
-        categoryDiv.className = 'task-category';
-        
-        const categoryHeader = document.createElement('div');
-        categoryHeader.className = 'category-header';
-        categoryHeader.innerHTML = '<h3><i class="fas ' + category.icon + '"></i> ' + category.name + '</h3><button class="category-toggle"><i class="fas fa-chevron-down"></i></button>';
-        
-        const categoryContent = document.createElement('div');
-        categoryContent.className = 'category-content';
-        
-        const tasksGrid = document.createElement('div');
-        tasksGrid.className = 'tasks-grid';
-        
+
+    const isMobileView = IS_MOBILE;
+
+    const buildTasksIntoGrid = (tasksGrid, category) => {
+        tasksGrid.innerHTML = '';
         category.tasks.forEach(task => {
             const taskDiv = document.createElement('div');
             taskDiv.className = 'task-item';
             
             // Проверяем лимиты с логированием
-            console.log('=== Проверка лимитов для задачи:', task.name, '===');
+            if (DEBUG_MODE) console.log('=== Проверка лимитов для задачи:', task.name, '===');
             const limitInfo = checkLimits(task);
-            console.log('Результат проверки:', limitInfo);
+            if (DEBUG_MODE) console.log('Результат проверки:', limitInfo);
             
             // Проверяем бонусный статус
             const bonusStatus = getBonusStatus(task.id);
-            console.log('Бонусный статус для', task.name, ':', bonusStatus);
+            if (DEBUG_MODE) console.log('Бонусный статус для', task.name, ':', bonusStatus);
             
             const completed = isTaskCompleted(task);
             if (completed) {
@@ -3894,7 +3914,7 @@ function renderDailyTasks() {
             // Добавляем класс для задачи с активированным X2
             if (appState.x2ButtonActive && appState.x2ButtonTaskId == task.id) {
                 taskDiv.classList.add('x2-active');
-                console.log('🔥 X2 АКТИВНАЯ ЗАДАЧА:', task.name);
+                if (DEBUG_MODE) console.log('🔥 X2 АКТИВНАЯ ЗАДАЧА:', task.name);
             }
             
             // Определяем состояние кнопки
@@ -3905,7 +3925,7 @@ function renderDailyTasks() {
                 buttonText = 'Лимит исчерпан';
                 buttonDisabled = true;
                 taskDiv.classList.add('limit-exceeded');
-                console.log('Задача заблокирована по лимитам:', task.name);
+                if (DEBUG_MODE) console.log('Задача заблокирована по лимитам:', task.name);
             }
 
             if (pendingForTask) {
@@ -3934,13 +3954,35 @@ function renderDailyTasks() {
 
             const taskHtml = '<div class="task-left"><span class="task-name">' + task.name + '</span><div class="task-meta"><span class="task-points">' + pointsText + '</span><span class="task-limits">' + limitText + '</span></div></div><div class="task-right"><div class="task-selector"><select id="count-' + task.id + '">' + Array.from({length: Math.min(limitInfo.remaining + 1, 11)}, (_, i) => '<option value="' + i + '">' + i + '</option>').join('') + '</select><button class="task-complete-btn" data-task-id="' + task.id + '"' + (buttonDisabled ? ' disabled' : '') + '>' + buttonText + '</button>' + cancelBtnHtml + '</div></div>';
             
-            console.log('HTML для задачи', task.name, '(ID:', task.id, '):');
-            console.log('ID элемента select: count-' + task.id);
-            
             taskDiv.innerHTML = taskHtml;
-            
             tasksGrid.appendChild(taskDiv);
         });
+    };
+    
+    Object.entries(taskCategories).forEach(([categoryKey, category]) => {
+        const categoryDiv = document.createElement('div');
+        categoryDiv.className = 'task-category';
+        
+        const categoryHeader = document.createElement('div');
+        categoryHeader.className = 'category-header';
+        categoryHeader.innerHTML = '<h3><i class="fas ' + category.icon + '"></i> ' + category.name + '</h3><button class="category-toggle"><i class="fas fa-chevron-down"></i></button>';
+        
+        const categoryContent = document.createElement('div');
+        categoryContent.className = 'category-content';
+
+        if (isMobileView) {
+            categoryContent.classList.add('collapsed');
+        }
+        
+        const tasksGrid = document.createElement('div');
+        tasksGrid.className = 'tasks-grid';
+
+        if (!isMobileView) {
+            buildTasksIntoGrid(tasksGrid, category);
+            tasksGrid.dataset.rendered = '1';
+        } else {
+            tasksGrid.dataset.rendered = '0';
+        }
         
         categoryContent.appendChild(tasksGrid);
         categoryDiv.appendChild(categoryHeader);
@@ -3953,6 +3995,13 @@ function renderDailyTasks() {
             const icon = categoryHeader.querySelector('.category-toggle i');
             icon.classList.toggle('fa-chevron-down');
             icon.classList.toggle('fa-chevron-up');
+
+            if (isMobileView && categoryContent.classList.contains('collapsed') === false) {
+                if (tasksGrid.dataset.rendered !== '1') {
+                    buildTasksIntoGrid(tasksGrid, category);
+                    tasksGrid.dataset.rendered = '1';
+                }
+            }
         });
     });
     
@@ -3963,21 +4012,25 @@ function renderDailyTasks() {
 
     updateStreakStatus();
     
-    // Добавляем обработчики для кнопок выполнения задач
-    const taskButtons = dailyTasksContainer.querySelectorAll('.task-complete-btn');
-    console.log('Найдено кнопок задач:', taskButtons.length);
-    
-    taskButtons.forEach(btn => {
-        btn.addEventListener('click', handleTaskComplete);
-    });
+    if (!dailyTasksContainer.dataset.bound) {
+        dailyTasksContainer.dataset.bound = '1';
 
-    const cancelButtons = dailyTasksContainer.querySelectorAll('.task-cancel-btn');
-    cancelButtons.forEach(btn => {
-        btn.addEventListener('click', async (e) => {
-            const pendingId = e.target.getAttribute('data-pending-id');
-            const taskId = e.target.getAttribute('data-task-id');
+        dailyTasksContainer.addEventListener('click', (e) => {
+            const completeBtn = e.target.closest('.task-complete-btn');
+            if (completeBtn && dailyTasksContainer.contains(completeBtn)) {
+                handleTaskComplete({ target: completeBtn });
+            }
+        });
+
+        dailyTasksContainer.addEventListener('click', async (e) => {
+            const cancelBtn = e.target.closest('.task-cancel-btn');
+            if (!cancelBtn || !dailyTasksContainer.contains(cancelBtn)) return;
+
+            const pendingId = cancelBtn.getAttribute('data-pending-id');
+            const taskId = cancelBtn.getAttribute('data-task-id');
             if (!pendingId) return;
-            e.target.disabled = true;
+
+            cancelBtn.disabled = true;
             try {
                 const ok = await cancelPendingTask(pendingId);
                 if (ok) {
@@ -3990,17 +4043,17 @@ function renderDailyTasks() {
                     showNotification('მოთხოვნა გაუქმებულია', 'success');
                 }
             } finally {
-                e.target.disabled = false;
+                cancelBtn.disabled = false;
             }
         });
-    });
+    }
 }
 
 // Обновление состояния кнопки X2
 function updateX2Button() {
     const x2Button = document.getElementById('x2Button');
     if (!x2Button) {
-        console.log('Кнопка X2 не найдена!');
+        if (DEBUG_MODE) console.log('Кнопка X2 не найдена!');
         return;
     }
 
@@ -4031,7 +4084,7 @@ function updateX2Button() {
     
     const remainingUses = Math.max(0, 1 - x2UsesToday);
     
-    console.log('X2 использований сегодня:', x2UsesToday, 'Осталось:', remainingUses);
+    if (DEBUG_MODE) console.log('X2 использований сегодня:', x2UsesToday, 'Осталось:', remainingUses);
     
     if (remainingUses === 0) {
         // Кнопка исчерпана на сегодня
@@ -4053,7 +4106,7 @@ function updateX2Button() {
         x2Button.title = 'გააქტიურე X2 ბონუსი (დარჩენილია ' + remainingUses + ' ჯერ დღეს)';
     }
     
-    console.log('Кнопка X2 обновлена. Осталось использований:', remainingUses);
+    if (DEBUG_MODE) console.log('Кнопка X2 обновлена. Осталось использований:', remainingUses);
 }
 
 function updateStreakStatus() {
@@ -4091,10 +4144,10 @@ function updateStreakStatus() {
 }
 
 // Отрисовка истории
-function renderHistory() {
+function renderHistoryNow() {
     const historyContent = document.getElementById('historyContent');
     if (!historyContent) {
-        console.log('historyContent not found!');
+        if (DEBUG_MODE) console.log('historyContent not found!');
         return;
     }
     
@@ -4106,7 +4159,7 @@ function renderHistory() {
         return;
     }
     
-    console.log('Рендерим историю с', appState.history.length, 'записями');
+    if (DEBUG_MODE) console.log('Рендерим историю с', appState.history.length, 'записями');
     
     appState.history.forEach(entry => {
         const entryDiv = document.createElement('div');
@@ -4144,7 +4197,7 @@ function renderHistory() {
         historyContent.appendChild(entryDiv);
     });
     
-    console.log('История отрендерена');
+    if (DEBUG_MODE) console.log('История отрендерена');
 }
 
 // Проверка выполнения задачи
@@ -4173,81 +4226,25 @@ function isTaskCompleted(task) {
     return false;
 }
 
-// Отрисовка истории
-function renderHistory() {
-    const historyContent = document.getElementById('historyContent');
-    if (!historyContent) {
-        console.log('historyContent not found!');
-        return;
-    }
-    
-    historyContent.innerHTML = '';
-    
-    // Убедимся что appState.history это массив
-    if (!appState.history || !Array.isArray(appState.history) || appState.history.length === 0) {
-        historyContent.innerHTML = '<p>ისტორია ცარიელია</p>';
-        return;
-    }
-    
-    console.log('Рендерим историю с', appState.history.length, 'записями');
-    
-    appState.history.forEach(entry => {
-        const entryDiv = document.createElement('div');
-        entryDiv.className = 'history-entry';
-        
-        // Определяем класс и цвет в зависимости от типа
-        let colorClass = 'positive'; // по умолчанию зеленый
-        let sign = '+';
-        let icon = '📝';
-        
-        if (entry.type === 'purchase') {
-            colorClass = 'purchase';
-            sign = '-';
-            icon = '🛒';
-        } else if (entry.type === 'admin') {
-            colorClass = 'admin';
-            sign = '-';
-            icon = '⚙️';
-        } else if (entry.bonus === 'x2') {
-            colorClass = 'bonus';
-            icon = '🔥';
-        }
-        
-        entryDiv.classList.add(colorClass);
-        
-        const date = new Date(entry.date);
-        const dateStr = date.toLocaleDateString('ka-GE');
-        const timeStr = date.toLocaleTimeString('ka-GE', { hour: '2-digit', minute: '2-digit' });
-        
-        // Формируем описание
-        let description = entry.taskName || entry.description || 'უცნობი ოპერაცია';
-        
-        entryDiv.innerHTML = '<div class="history-left"><span class="history-icon">' + icon + '</span><div class="history-info"><strong>' + description + '</strong><small>' + dateStr + ' ' + timeStr + '</small></div></div><div class="history-right"><span class="history-amount" style="color: ' + (colorClass === 'positive' ? '#28a745' : colorClass === 'purchase' ? '#dc3545' : colorClass === 'admin' ? '#6c757d' : '#ff6b6b') + '; font-weight: bold;">' + sign + entry.points + ' ქულა</span></div>';
-        
-        historyContent.appendChild(entryDiv);
-    });
-    
-    console.log('История отрендерена');
-}
-
 // Отрисовка магазина
 function renderShop() {
-    console.log('renderShop called');
+    if (!isTabActive('shop')) return;
+    if (DEBUG_MODE) console.log('renderShop called');
     const shopGrid = document.getElementById('shopGrid');
-    console.log('shopGrid element:', shopGrid);
+    if (DEBUG_MODE) console.log('shopGrid element:', shopGrid);
     if (!shopGrid) {
-        console.log('shopGrid not found!');
+        if (DEBUG_MODE) console.log('shopGrid not found!');
         return;
     }
-    
-    console.log('Текущий баланс:', appState.totalPoints);
-    console.log('shopItems:', shopItems);
+
+    if (DEBUG_MODE) console.log('Текущий баланс:', appState.totalPoints);
+    if (DEBUG_MODE) console.log('shopItems:', shopItems);
     shopGrid.innerHTML = '';
     
     const userLevel = Number(appState.level) || 1;
 
     shopItems.forEach(item => {
-        console.log('=== Рендер товара:', item.name, '===');
+        if (DEBUG_MODE) console.log('=== Рендер товара:', item.name, '===');
 
         const minLevel = Math.max(1, Number(item.minLevel) || 1);
         const isLockedByLevel = userLevel < minLevel;
@@ -4256,21 +4253,21 @@ function renderShop() {
         
         // Проверяем лимиты
         const limitInfo = checkPurchaseLimits(item);
-        console.log('Лимиты для', item.name, ':', limitInfo);
-        console.log('Тип товара:', item.type, 'Макс. лимит:', item.max);
+        if (DEBUG_MODE) console.log('Лимиты для', item.name, ':', limitInfo);
+        if (DEBUG_MODE) console.log('Тип товара:', item.type, 'Макс. лимит:', item.max);
         
         // Проверяем баланс
         const canAfford = appState.totalPoints >= item.price;
-        console.log('Хватает ли поинтов:', canAfford, '(нужно:', item.price, ', есть:', appState.totalPoints, ')');
+        if (DEBUG_MODE) console.log('Хватает ли поинтов:', canAfford, '(нужно:', item.price, ', есть:', appState.totalPoints, ')');
         
         // Определяем можно ли купить
         const canBuy = !isLockedByLevel && !isPurchased && limitInfo.canBuy && canAfford;
-        console.log('Можно ли купить:', canBuy, 'для товара:', item.name);
-        console.log('Причина блокировки:');
-        if (!canAfford) console.log('  - Недостаточно поинтов');
-        if (!limitInfo.canBuy) console.log('  - Лимит исчерпан');
-        if (!limitInfo.canBuy && limitInfo.period === 'unlimited') console.log('  - Это безлимитный товар, но canBuy=false');
-        if (!limitInfo.canBuy && limitInfo.maxCount === 0) console.log('  - maxCount=0, возможно проблема в данных');
+        if (DEBUG_MODE) console.log('Можно ли купить:', canBuy, 'для товара:', item.name);
+        if (DEBUG_MODE) console.log('Причина блокировки:');
+        if (DEBUG_MODE && !canAfford) console.log('  - Недостаточно поинтов');
+        if (DEBUG_MODE && !limitInfo.canBuy) console.log('  - Лимит исчерпан');
+        if (DEBUG_MODE && !limitInfo.canBuy && limitInfo.period === 'unlimited') console.log('  - Это безлимитный товар, но canBuy=false');
+        if (DEBUG_MODE && !limitInfo.canBuy && limitInfo.maxCount === 0) console.log('  - maxCount=0, возможно проблема в данных');
         
         const shopItem = document.createElement('div');
         shopItem.className = 'shop-item';
@@ -4318,20 +4315,19 @@ function renderShop() {
         shopGrid.appendChild(shopItem);
     });
     
-    console.log('Shop rendered with', shopGrid.children.length, 'items');
-    
-    // Добавляем обработчики для кнопок покупки
-    const buyButtons = shopGrid.querySelectorAll('.buy-btn');
-    console.log('Найдено кнопок покупки:', buyButtons.length);
-    
-    buyButtons.forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            console.log('Клик по кнопке покупки:', e.target);
-            const itemId = e.target.getAttribute('data-item-id');
-            console.log('ID товара:', itemId);
+    if (DEBUG_MODE) console.log('Shop rendered with', shopGrid.children.length, 'items');
+
+    if (!shopGrid.dataset.bound) {
+        shopGrid.dataset.bound = '1';
+        shopGrid.addEventListener('click', (e) => {
+            const btn = e.target.closest('.buy-btn');
+            if (!btn || !shopGrid.contains(btn)) return;
+            if (DEBUG_MODE) console.log('Клик по кнопке покупки:', btn);
+            const itemId = btn.getAttribute('data-item-id');
+            if (DEBUG_MODE) console.log('ID товара:', itemId);
             buyItem(itemId);
         });
-    });
+    }
 }
 
 // Обработка покупки
@@ -4622,13 +4618,41 @@ async function initApp() {
     isAdminUser = isAdminEmail(session.user.email);
     hideAdminUiIfNeeded();
 
+    const startAdminPendingPoll = async () => {
+        if (adminPendingPollTimer) {
+            clearInterval(adminPendingPollTimer);
+            adminPendingPollTimer = null;
+        }
+        if (!isAdminUser) return;
+        if (document.hidden) return;
+        await refreshAdminPendingOverview();
+        const intervalMs = IS_MOBILE ? 30000 : 10000;
+        adminPendingPollTimer = setInterval(() => {
+            if (document.hidden) return;
+            refreshAdminPendingOverview();
+        }, intervalMs);
+    };
+
+    if (!initApp._visibilityBound) {
+        initApp._visibilityBound = true;
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                if (adminPendingPollTimer) {
+                    clearInterval(adminPendingPollTimer);
+                    adminPendingPollTimer = null;
+                }
+            } else {
+                startAdminPendingPoll();
+            }
+        });
+    }
+
     if (adminPendingPollTimer) {
         clearInterval(adminPendingPollTimer);
         adminPendingPollTimer = null;
     }
     if (isAdminUser) {
-        await refreshAdminPendingOverview();
-        adminPendingPollTimer = setInterval(refreshAdminPendingOverview, 10000);
+        await startAdminPendingPoll();
     }
     
     // Загружаем данные
@@ -4666,73 +4690,16 @@ async function initApp() {
         });
     }
     
-    // Обработчик кнопки включения уведомлений
-    const enableNotificationsBtn = document.getElementById('enableNotificationsBtn');
-    if (enableNotificationsBtn) {
-        enableNotificationsBtn.addEventListener('click', async () => {
-            if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-                showNotification('Уведомления не поддерживаются вашим браузером', 'error');
-                return;
-            }
-            const permission = await Notification.requestPermission();
-            if (permission !== 'granted') {
-                showNotification('Разрешение на уведомления не получено', 'error');
-                return;
-            }
-            try {
-                const urlBase64ToUint8Array = (base64String) => {
-                    const padding = '='.repeat((4 - base64String.length % 4) % 4);
-                    const base64 = (base64String + padding)
-                        .replace(/-/g, '+')
-                        .replace(/_/g, '/');
-                    const rawData = atob(base64);
-                    const outputArray = new Uint8Array(rawData.length);
-                    for (let i = 0; i < rawData.length; ++i) {
-                        outputArray[i] = rawData.charCodeAt(i);
-                    }
-                    return outputArray;
-                };
-
-                const vapidResp = await fetch('/api/push-vapid');
-                if (!vapidResp.ok) throw new Error('VAPID fetch failed');
-                const { publicKey } = await vapidResp.json();
-                if (!publicKey) throw new Error('Missing VAPID public key');
-
-                const registration = await navigator.serviceWorker.register('/service-worker.js');
-                const subscription = await registration.pushManager.subscribe({
-                    userVisibleOnly: true,
-                    applicationServerKey: urlBase64ToUint8Array(publicKey)
-                });
-                const { success, session } = await window.authAPI.getSession();
-                if (!success || !session) {
-                    showNotification('Не удалось получить сессию', 'error');
-                    return;
-                }
-                const response = await fetch('/api/push-subscribe', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        user_id: session.user.id,
-                        endpoint: subscription.endpoint,
-                        p256dh: subscription.keys.p256dh,
-                        auth: subscription.keys.auth
-                    })
-                });
-                if (!response.ok) {
-                    throw new Error('Subscribe failed');
-                }
-                showNotification('Уведомления включены!', 'success');
-                enableNotificationsBtn.style.display = 'none';
-            } catch (e) {
-                console.error('Push subscribe error:', e);
-                showNotification('Не удалось подписаться на уведомления', 'error');
-            }
-        });
-    }
-    
     // Обработчики вкладок
     const tabButtons = document.querySelectorAll('.tab-btn');
     const tabContents = document.querySelectorAll('.tab-content');
+
+    const initialActiveBtn = document.querySelector('.tab-btn.active');
+    if (initialActiveBtn) {
+        setActiveTabId(initialActiveBtn.getAttribute('data-tab'));
+    } else {
+        setActiveTabId('daily');
+    }
     
     tabButtons.forEach(button => {
         button.addEventListener('click', () => {
@@ -4741,6 +4708,7 @@ async function initApp() {
             
             button.classList.add('active');
             const tabId = button.getAttribute('data-tab');
+            setActiveTabId(tabId);
             const targetTab = document.getElementById(tabId + '-tab');
             if (targetTab) {
                 targetTab.classList.add('active');
