@@ -28,6 +28,20 @@
       "schedule": "0 12 * * *"
     }
   ],
+  "rewrites": [
+    {
+      "source": "/api/push/vapid",
+      "destination": "/api/push-vapid"
+    },
+    {
+      "source": "/api/push/subscribe",
+      "destination": "/api/push-subscribe"
+    },
+    {
+      "source": "/api/push/send",
+      "destination": "/api/push-send"
+    }
+  ],
   "headers": [
     {
       "source": "/script.js",
