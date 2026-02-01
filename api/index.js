@@ -1,18 +1,7 @@
 const webpush = require('web-push');
 const { createClient } = require('@supabase/supabase-js');
 
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY
-);
-
-webpush.setVapidDetails(
-  'mailto:admin@ur-mission.app',
-  process.env.VAPID_PUBLIC_KEY,
-  process.env.VAPID_PRIVATE_KEY
-);
-
-async function sendPushToUser(userId, title, body, icon) {
+async function sendPushToUser(supabase, userId, title, body, icon) {
   try {
     const { data: subs, error } = await supabase
       .from('push_subscriptions')
@@ -58,6 +47,37 @@ module.exports = async (req, res) => {
     return;
   }
 
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    res.statusCode = 500;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify({
+      ok: false,
+      error: 'Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY'
+    }));
+    return;
+  }
+
+  if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) {
+    res.statusCode = 500;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify({
+      ok: false,
+      error: 'Missing VAPID_PUBLIC_KEY or VAPID_PRIVATE_KEY'
+    }));
+    return;
+  }
+
+  const supabase = createClient(
+    process.env.SUPABASE_URL,
+    process.env.SUPABASE_SERVICE_ROLE_KEY
+  );
+
+  webpush.setVapidDetails(
+    'mailto:admin@ur-mission.app',
+    process.env.VAPID_PUBLIC_KEY,
+    process.env.VAPID_PRIVATE_KEY
+  );
+
   // --- PUSH LOGIC ---
   try {
     const { data: users, error } = await supabase
@@ -75,9 +95,9 @@ module.exports = async (req, res) => {
 
         // Priority: admin_gift > wheel_ready
         if (pendingRewards.length > 0) {
-          await sendPushToUser(userId, '🎁 Вам подарили pts/XP!', 'Откройте приложение, чтобы забрать награду.', '/favicon.png');
+          await sendPushToUser(supabase, userId, '🎁 Вам подарили pts/XP!', 'Откройте приложение, чтобы забрать награду.', '/favicon.png');
         } else if (wheelReady) {
-          await sendPushToUser(userId, '🎯 Колесо фортуны готово!', 'Время крутить колесо!', '/favicon.png');
+          await sendPushToUser(supabase, userId, '🎯 Колесо фортуны готово!', 'Время крутить колесо!', '/favicon.png');
         }
       }
     }
