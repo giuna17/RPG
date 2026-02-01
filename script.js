@@ -25,6 +25,8 @@ let appState = {
     achievements: []
 };
 
+let pendingRewardClaimInProgress = false;
+
 const X2_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const X3_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
