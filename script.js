@@ -19,6 +19,8 @@ let appState = {
     x3ButtonTaskId: null,
     lastX2UsedAt: null,
     lastX3UsedAt: null,
+    lastDailyDiscount: null,
+    activeDiscount: null, // { itemId: string, percent: number, expiresAt: number }
     // RPG-система
     totalXP: 0,
     level: 1,
@@ -26,6 +28,15 @@ let appState = {
 };
 
 let pendingRewardClaimInProgress = false;
+
+const DAILY_DISCOUNT_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const DISCOUNT_DURATION_MS = 10 * 60 * 1000; // 10 минут на использование скидки
+const DISCOUNT_TIERS = [
+    { percent: 5, weight: 40 },
+    { percent: 10, weight: 30 },
+    { percent: 15, weight: 20 },
+    { percent: 20, weight: 10 }
+];
 
 const X2_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const X3_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
@@ -601,28 +612,28 @@ const taskCategories = {
             { id: 2, name: "Take out trash (min 3 bags)", points: 2 }, // Unlimited
             { id: 3, name: "Go to shop", points: 3 }, // Unlimited
             { id: 4, name: "Go to dentist", points: 20 }, // Unlimited
-            { id: 5, name: "Wash floors", points: 2, maxPerWeek: 5 },
-            { id: 6, name: "Sweep floors", points: 1.6, maxPerWeek: 5 },
-            { id: 7, name: "Dust from shelves", points: 2, maxPerWeek: 5 },
+            { id: 5, name: "Wash floors", points: 10, maxPerWeek: 5 },
+            { id: 6, name: "Sweep floors", points: 8, maxPerWeek: 5 },
+            { id: 7, name: "Dust from shelves", points: 7, maxPerWeek: 5 },
             { id: 8, name: "Water all plants", points: 5, maxPerWeek: 2 },
             { id: 9, name: "Clean toilet", points: 15, maxPerWeek: 1 },
             { id: 10, name: "Clean fridge", points: 10, maxPerWeek: 1 },
-            { id: 11, name: "Wash windows (min 5)", points: 0.6, maxPerWeek: 10 },
-            { id: 12, name: "Clean all mirrors", points: 1.6667, maxPerWeek: 3 }
+            { id: 11, name: "Wash windows (min 5)", points: 10, maxPerWeek: 10 },
+            { id: 12, name: "Clean all mirrors", points: 6, maxPerWeek: 3 }
         ]
     },
     personal: {
         name: "🧼 პირადი მოვლა",
         icon: "fa-shower",
         tasks: [
-            { id: 13, name: "Take shower", points: 3.3333, maxPerWeek: 3 },
+            { id: 13, name: "Take shower", points: 5, maxPerWeek: 3 },
             { id: 14, name: "Drink 1.5L water", points: 1.5, maxPerDay: 1 },
-            { id: 15, name: "Cook simple dish", points: 0.6667, maxPerDay: 3 },
-            { id: 16, name: "Pet carry", points: 1, maxPerDay: 2 },
+            { id: 15, name: "Cook simple dish", points: 5, maxPerDay: 3 },
+            { id: 16, name: "Pet carry", points: 2, maxPerDay: 2 },
             { id: 17, name: "No internet (1 hr)", points: 1, maxPerDay: 10 },
-            { id: 18, name: "Brush teeth", points: 1, maxPerDay: 2 },
-            { id: 19, name: "Make coffee", points: 0.5, maxPerDay: 3 },
-            { id: 20, name: "Go to hospital", points: 10, maxPer6Months: 1 }
+            { id: 18, name: "Brush teeth", points: 5, maxPerDay: 2 },
+            { id: 19, name: "Make coffee", points: 1, maxPerDay: 3 },
+            { id: 20, name: "Go to hospital", points: 20, maxPer6Months: 1 }
         ]
     }
 };
@@ -662,7 +673,8 @@ function buildGeorgianCompliments() {
         'შენ მშვიდი ძალა გაქვს',
         'შენ საოცრად სასიამოვნო ხარ',
         'შენ ძალიან თბილი ადამიანი ხარ',
-        'შენ ძალიან მაგარი ხარ'
+        'შენ ძალიან მაგარი ხარ',
+        'საოცარი ხარ, თვალისმომჭრელი ხარ, ყველაზე ლამაზი ხარ, ანათებ, აჯადოებ ყველაფერს, შეუდარებელი ხარ, შენი ღიმილი სამყაროს ათბობს, ნამდვილი ფერია ხარ, უნაკლო ხარ, ყოველთვის განსაკუთრებულად გამოიყურები, შენი სილამაზე მაოცებს, საუკეთესო ხარ, ნამდვილი პრინცესა ხარ, გონიერი და ლამაზი ხარ, შენი ხმა სიმშვიდეს მგვრის, ყველაზე თბილი ხარ, შენი მზერა მაჯადოებს, დახვეწილი ხარ, საოცარი ენერგია გაქვს, ნამდვილი ხელოვნება ხარ, საოცრად კეთილი ხარ, შენი სილამაზე უსაზღვროა, იდეალური ხარ, ყველი დღე შენით მშვენიერია, ბრწყინვალე ხარ, ნამდვილი ალქაჯი ხარ (მაგიური), შენი გული ოქროსია, ყოველთვის მაოცებ, საოცრად ნაზი ხარ, შენი სურნელი მაგიჟებს, შენი გამოჩენა დღეს აფერადებს, ყველაზე მომხიბვლელი ხარ, შენი სტილი უნიკალურია, შენი თვალები ვარსკვლავებივით კაშკაშებენ, ნამდვილი საგანძური ხარ, შენი ღიმილი ყველაზე ძვირფასია, მუდამ ფორმაში ხარ, ყველაზე ჭკვიანი და ლამაზი ხარ, საოცრად მიმზიდველი ხარ, ნამდვილი ანგელოზი ხარ, ყველასგან გამორჩეული ხარ, შენი დანახვა ყოველთვის მიხარია, შენი ხასიათი საოცარია, სრულყოფილება ხარ, შენი სილამაზე სულს მიმშვიდებს, ნამდვილი მზის სხივი ხარ, ყველაზე ძვირფასი ხარ, შენი სიცილი ყველაზე ლამაზი ხმაა, უბრალოდ საოცარი ხარ,ჩემო საოცარო, ჩემო თვალისმომჭრელო, ჩემო ბამბუკო, ჩემო პატარა ალქაჯო, ჩემო ბუ, ჩემო მშვენიერო, ჩემო ანათებავ, ჩემო შეუდარებელო, ჩემო ნამდვილო ფერია, ჩემო უნაკლო, ჩემო პრინცესა, ჩემო გონიერო, ჩემო თბილო, ჩემო დახვეწილო, ჩემო საოცარო ენერგიავ, ჩემო ხელოვნებავ, ჩემო ოქროს გულო, ჩემო ნაზო, ჩემო სურნელოვანო, ჩემო მომხიბვლელო, ჩემო ვარსკვლავო, ჩემო საგანძურო, ჩემო ჭკვიანო, ჩემო მიმზიდველო, ჩემო ანგელოზო, ჩემო გამორჩეულო, ჩემო სრულყოფილებავ, ჩემო მზის სხივო, ჩემო ძვირფასო, ჩემო ერთადერთო, ჩემო სიხარულო, ჩემო ბედნიერებავ, ჩემო მაგიურო ალქაჯო, ჩემო კაშკაშა ბამბუკო, ჩემო ტკბილო ბუ'
     ];
 
     const starts = [
@@ -1826,7 +1838,7 @@ async function setUserAlias(targetUserId, alias) {
      { id: 'vr', name: '🥽 VR 20 წთ', price: 5, limit: '10/day', type: 'daily', max: 10, minLevel: 1, oneTime: false },
      { id: 'movie', name: '🎬 ფილმი ერთად', price: 15, limit: '2/week', type: 'weekly', max: 2, minLevel: 1, oneTime: false },
      { id: 'new_game', name: '🎮 ახალი თამაში', price: 20, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
-     { id: 'red_bull', name: '🧃 Red Bull', price: 20, limit: '1/day', type: 'daily', max: 1, minLevel: 1, oneTime: false },
+     { id: 'red_bull', name: "🧃 RED ''BELL''", price: 20, limit: '1/day', type: 'daily', max: 1, minLevel: 1, oneTime: false },
      { id: 'money_temu', name: '🛍️ 5 GEL Temu-ზე', price: 50, limit: '1/week', type: 'weekly', max: 1, minLevel: 1, oneTime: false },
      { id: 'silent_agreement', name: '🤫 ჩუმი თანხმობა', description: 'ნებისმიერი კამათის მოგება მომდევნო 10 საათში — მე უბრალოდ ვაღიარებ შენს სიმართლეს, განხილვის გარეშე.', price: 80, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
      { id: 'spa_salon', name: '💆‍♀️ SPA სალონი', description: 'სახის მოვლა + მასაჟი', price: 85, limit: 'unlimited', type: 'none', minLevel: 4, oneTime: true },
@@ -1857,6 +1869,62 @@ function isShopItemPurchased(itemId) {
 function markShopItemPurchased(itemId) {
     const purchased = getShopPurchasedMap();
     purchased[itemId] = true;
+}
+
+function rollDailyDiscount() {
+    const totalWeight = DISCOUNT_TIERS.reduce((sum, t) => sum + t.weight, 0);
+    let random = Math.random() * totalWeight;
+    for (const tier of DISCOUNT_TIERS) {
+        random -= tier.weight;
+        if (random <= 0) return tier.percent;
+    }
+    return DISCOUNT_TIERS[0].percent;
+}
+
+function isDailyDiscountAvailable() {
+    if (!appState.lastDailyDiscount) return true;
+    return Date.now() - appState.lastDailyDiscount >= DAILY_DISCOUNT_COOLDOWN_MS;
+}
+
+function getDailyDiscountTimeLeft() {
+    if (!appState.lastDailyDiscount) return 0;
+    const elapsed = Date.now() - appState.lastDailyDiscount;
+    const remaining = DAILY_DISCOUNT_COOLDOWN_MS - elapsed;
+    return Math.max(0, remaining);
+}
+
+async function claimDailyDiscount() {
+    if (!isDailyDiscountAvailable()) {
+        showNotification('სკიდკა ხელმისაწვდომია რომელიმე დროიდან', 'error');
+        return;
+    }
+    const discount = rollDailyDiscount();
+    const randomItem = shopItems[Math.floor(Math.random() * shopItems.length)];
+    appState.lastDailyDiscount = Date.now();
+    appState.activeDiscount = {
+        itemId: randomItem.id,
+        percent: discount,
+        expiresAt: Date.now() + DISCOUNT_DURATION_MS
+    };
+    await saveToSupabase();
+    showNotification(`🎉 თქვენ მიიღეთ ${discount}% ფასდაკლება ტოვარზე: ${randomItem.name}!`, 'success');
+    renderShop();
+}
+
+function updateDailyDiscountButton() {
+    const btn = document.getElementById('dailyDiscountBtn');
+    if (!btn) return;
+    const available = isDailyDiscountAvailable();
+    if (available) {
+        btn.textContent = '🎲 მიიღეთ ფასდაკლება';
+        btn.disabled = false;
+    } else {
+        const left = getDailyDiscountTimeLeft();
+        const hours = Math.floor(left / (1000 * 60 * 60));
+        const minutes = Math.floor((left % (1000 * 60 * 60)) / (1000 * 60));
+        btn.textContent = `⏳ ${hours}სთ ${minutes}წთ`;
+        btn.disabled = true;
+    }
 }
 
 // --- RPG-СИСТЕМА УРОВНЕЙ И ОПЫТА ---
@@ -3316,6 +3384,8 @@ async function saveToSupabase() {
             x3ButtonTaskId: appState.x3ButtonTaskId,
             lastX2UsedAt: appState.lastX2UsedAt,
             lastX3UsedAt: appState.lastX3UsedAt,
+            lastDailyDiscount: appState.lastDailyDiscount || null,
+            activeDiscount: appState.activeDiscount || null,
             pendingRewards: appState.pendingRewards || [],
             claimedRewardIds: appState.claimedRewardIds || [],
             levelIcon: appState.levelIcon || '',
@@ -3400,6 +3470,8 @@ async function loadFromSupabase() {
             appState.x3ButtonTaskId = data.settings.x3ButtonTaskId;
             appState.lastX2UsedAt = data.settings.lastX2UsedAt || null;
             appState.lastX3UsedAt = data.settings.lastX3UsedAt || null;
+            appState.lastDailyDiscount = data.settings.lastDailyDiscount || null;
+            appState.activeDiscount = data.settings.activeDiscount || null;
             appState.lastSpinAt = data.settings.lastSpinAt || null;
         }
         
@@ -4310,9 +4382,17 @@ function renderShop() {
         if (DEBUG_MODE) console.log('Лимиты для', item.name, ':', limitInfo);
         if (DEBUG_MODE) console.log('Тип товара:', item.type, 'Макс. лимит:', item.max);
         
-        // Проверяем баланс
-        const canAfford = appState.totalPoints >= item.price;
-        if (DEBUG_MODE) console.log('Хватает ли поинтов:', canAfford, '(нужно:', item.price, ', есть:', appState.totalPoints, ')');
+        // Скидка
+        const hasActiveDiscount = appState.activeDiscount &&
+            appState.activeDiscount.itemId === item.id &&
+            Date.now() < appState.activeDiscount.expiresAt;
+        const discountPercent = hasActiveDiscount ? appState.activeDiscount.percent : 0;
+        const originalPrice = item.price;
+        const discountedPrice = hasActiveDiscount ? Math.round(originalPrice * (1 - discountPercent / 100)) : originalPrice;
+        
+        // Проверяем баланс (учитываем скидку)
+        const canAfford = appState.totalPoints >= discountedPrice;
+        if (DEBUG_MODE) console.log('Хватает ли поинтов:', canAfford, '(нужно:', discountedPrice, ', есть:', appState.totalPoints, ')');
         
         // Определяем можно ли купить
         const canBuy = !isLockedByLevel && !isPurchased && limitInfo.canBuy && canAfford;
@@ -4364,10 +4444,20 @@ function renderShop() {
             ? '<div class="shop-limit">ერთჯერადი შეძენა</div>'
             : '';
 
-        shopItem.innerHTML = '<div class="shop-header"><h3>' + item.name + '</h3><div class="shop-price">' + item.price + ' ქულა</div></div><div class="shop-description">' + description + '</div>' + lockLine + oneTimeLine + '<div class="shop-limit">' + getPurchaseLimitText(limitInfo) + '</div><button class="buy-btn" data-item-id="' + item.id + '"' + (canBuy ? '' : ' disabled') + '>' + buttonText + '</button>';
+        // Формируем цену со скидкой
+        let priceHtml = '';
+        if (hasActiveDiscount) {
+            priceHtml = `<div class="shop-price"><span style="text-decoration:line-through;opacity:0.6">${originalPrice}</span> ${discountedPrice} ქულა <span class="discount-badge">-${discountPercent}%</span></div>`;
+        } else {
+            priceHtml = `<div class="shop-price">${item.price} ქულა</div>`;
+        }
+
+        shopItem.innerHTML = '<div class="shop-header"><h3>' + item.name + '</h3>' + priceHtml + '</div><div class="shop-description">' + description + '</div>' + lockLine + oneTimeLine + '<div class="shop-limit">' + getPurchaseLimitText(limitInfo) + '</div><button class="buy-btn" data-item-id="' + item.id + '"' + (canBuy ? '' : ' disabled') + '>' + buttonText + '</button>';
         
         shopGrid.appendChild(shopItem);
     });
+    
+    updateDailyDiscountButton();
     
     if (DEBUG_MODE) console.log('Shop rendered with', shopGrid.children.length, 'items');
 
@@ -4380,6 +4470,14 @@ function renderShop() {
             const itemId = btn.getAttribute('data-item-id');
             if (DEBUG_MODE) console.log('ID товара:', itemId);
             buyItem(itemId);
+        });
+    }
+    
+    const discountBtn = document.getElementById('dailyDiscountBtn');
+    if (discountBtn && !discountBtn.dataset.bound) {
+        discountBtn.dataset.bound = '1';
+        discountBtn.addEventListener('click', () => {
+            claimDailyDiscount();
         });
     }
 }
@@ -4441,6 +4539,14 @@ function showConfirmModal(item) {
     const modalItemDescription = document.getElementById('modalItemDescription');
     const modalItemPrice = document.getElementById('modalItemPrice');
     
+    // Скидка
+    const hasActiveDiscount = appState.activeDiscount &&
+        appState.activeDiscount.itemId === item.id &&
+        Date.now() < appState.activeDiscount.expiresAt;
+    const discountPercent = hasActiveDiscount ? appState.activeDiscount.percent : 0;
+    const originalPrice = item.price;
+    const discountedPrice = hasActiveDiscount ? Math.round(originalPrice * (1 - discountPercent / 100)) : originalPrice;
+    
     // Заполняем данными
     modalItemName.textContent = item.name;
     
@@ -4452,7 +4558,11 @@ function showConfirmModal(item) {
     }
     modalItemDescription.textContent = description;
     
-    modalItemPrice.textContent = item.price;
+    if (hasActiveDiscount) {
+        modalItemPrice.innerHTML = `<span style="text-decoration:line-through;opacity:0.6">${originalPrice}</span> ${discountedPrice} ქულა <span class="discount-badge">-${discountPercent}%</span>`;
+    } else {
+        modalItemPrice.textContent = discountedPrice + ' ქულა';
+    }
     
     // Сохраняем товар для подтверждения
     window.pendingPurchase = item;
@@ -4493,12 +4603,25 @@ async function confirmPurchase() {
     console.log('История до покупки:', appState.history);
     console.log('Баланс до покупки:', appState.totalPoints);
     
+    // Скидка
+    const hasActiveDiscount = appState.activeDiscount &&
+        appState.activeDiscount.itemId === item.id &&
+        Date.now() < appState.activeDiscount.expiresAt;
+    const discountPercent = hasActiveDiscount ? appState.activeDiscount.percent : 0;
+    const originalPrice = item.price;
+    const discountedPrice = hasActiveDiscount ? Math.round(originalPrice * (1 - discountPercent / 100)) : originalPrice;
+    
     // Закрываем модальное окно
     closeConfirmModal();
     
     // 1. Сначала обновляем appState.totalPoints (единый источник правды)
-    appState.totalPoints -= item.price;
+    appState.totalPoints -= discountedPrice;
     console.log('Баланс после списания:', appState.totalPoints);
+
+    // Сбрасываем скидку после использования
+    if (hasActiveDiscount) {
+        appState.activeDiscount = null;
+    }
 
     playSfx('purchase');
     
@@ -4510,7 +4633,9 @@ async function confirmPurchase() {
     const purchaseEntry = {
         itemId: item.id,
         name: item.name,
-        price: item.price,
+        price: discountedPrice,
+        originalPrice: originalPrice,
+        discountPercent: discountPercent,
         date: new Date().toISOString()
     };
     
@@ -4523,7 +4648,7 @@ async function confirmPurchase() {
     
     const historyEntry = {
         taskName: 'შეძენა: ' + item.name,
-        points: item.price,
+        points: discountedPrice,
         date: new Date().toISOString(),
         type: 'purchase'
     };
@@ -4709,8 +4834,23 @@ async function initApp() {
         await startAdminPendingPoll();
     }
     
+    // Таймер для обновления кнопки скидки каждую минуту и очистки истёкших скидок
+    setInterval(() => {
+        updateDailyDiscountButton();
+        // Очищаем скидку, если истекла
+        if (appState.activeDiscount && Date.now() > appState.activeDiscount.expiresAt) {
+            appState.activeDiscount = null;
+            renderShop();
+        }
+    }, 60000);
+    
     // Загружаем данные
     await loadFromSupabase();
+    
+    // Очищаем истёкшую скидку после загрузки
+    if (appState.activeDiscount && Date.now() > appState.activeDiscount.expiresAt) {
+        appState.activeDiscount = null;
+    }
     
     // НЕ генерируем бонус автоматически - только по кнопке!
     console.log('=== Данные загружены, бонус будет генерироваться по кнопке ===');
