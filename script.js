@@ -1840,20 +1840,15 @@ const shopItems = [
     { id: 'vr_hour', name: '🥽 VR 1 სთ', price: 50, limit: '3/day', type: 'daily', max: 3, minLevel: 1, oneTime: false },
     { id: 'movie', name: '🎬 ფილმი ერთად', price: 15, limit: '2/week', type: 'weekly', max: 2, minLevel: 1, oneTime: false },
     { id: 'new_game', name: '🎮 ახალი თამაში', price: 20, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
-    { id: 'red_bull', name: "🧃 RED ''BELL''", price: 20, limit: '1/day', type: 'daily', max: 1, minLevel: 1, oneTime: false },
+    { id: 'red_bull', name: '🧃 RED "BELL"', price: 20, limit: '1/day', type: 'daily', max: 1, minLevel: 1, oneTime: false },
     { id: 'money_temu', name: '🛍️ 5 GEL Temu-ზე', price: 50, limit: '1/week', type: 'weekly', max: 1, minLevel: 1, oneTime: false },
     { id: 'silent_agreement', name: '🤫 ჩუმი თანხმობა', description: 'ნებისმიერი კამათის მოგება მომდევნო 10 საათში — მე უბრალოდ ვაღიარებ შენს სიმართლეს, განხილვის გარეშე.', price: 80, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
     { id: 'spa_salon', name: '💆‍♀️ SPA სალონი', description: 'სახის მოვლა + მასაჟი', price: 85, limit: 'unlimited', type: 'none', minLevel: 4, oneTime: true },
-    { id: 'magic_nightstand', name: '🪄🛏️ ტუმბოჩკა-სამობრანკა', description: '5 დღის განმავლობაში: ტუმბოჩკას დაალაგებს “დვორეცკი”, და წყალი თვითონ შეივსება.', price: 200, limit: '1/week', type: 'weekly', max: 1, minLevel: 1, oneTime: false },
+    { id: 'magic_nightstand', name: '🪄🛏️ ტუმბოჩკა-სამობრანკა', description: '5 დღის განმავლობაში: ტუმბოჩკას დაალაგებს "დვორეცკი", და წყალი თვითონ შეივსება.', price: 200, limit: '1/week', type: 'weekly', max: 1, minLevel: 1, oneTime: false },
     { id: 'day_off', name: '🌴 დასვენების დღე', price: 150, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
-    { id: 'admin_hour', name: '⚙️ ადმინი 1 საათით', price: 100, limit: 'unlimited', type: 'none', minLevel: 5, oneTime: true },
+    { id: 'admin_hour', name: '⚙️ ადმინი 1 საათით', price: 100, limit: 'unlimited', type: 'none', minLevel: 5, oneTime: true, description: '1 საათის განმავლობაში შეგიძლია ისარგებლო ადმინის უფლებებით' },
     { id: 'butler_breakfast', name: '☕🍳 ყავა+საუზმე საწოლში', price: 60, limit: 'unlimited', type: 'none', minLevel: 5, oneTime: true }
 ];
-    };
-    await saveToSupabase();
-    showNotification(`🎉 თქვენ მიიღეთ ${discount}% ფასდაკლება ტოვარზე: ${randomItem.name}!`, 'success');
-    renderShop();
-}
 
 function updateDailyDiscountButton() {
     const btn = document.getElementById('dailyDiscountBtn');
