@@ -4291,6 +4291,15 @@ function isTaskCompleted(task) {
     return false;
 }
 
+// Функция для проверки, куплен ли товар
+function isShopItemPurchased(itemId) {
+    if (!appState.purchases || !Array.isArray(appState.purchases)) return false;
+    return appState.purchases.some(purchase => 
+        purchase.itemId === itemId && 
+        purchase.status === 'completed'
+    );
+}
+
 // Отрисовка магазина
 function renderShop() {
     if (!isTabActive('shop')) return;
