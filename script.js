@@ -1834,78 +1834,21 @@ async function setUserAlias(targetUserId, alias) {
     }
 }
 
- // ТОВАРЫ МАГАЗИНА С ЛИМИТАМИ
- const shopItems = [
-     { id: 'vr', name: '🥽 VR 20 წთ', price: 5, limit: '10/day', type: 'daily', max: 10, minLevel: 1, oneTime: false },
-     { id: 'movie', name: '🎬 ფილმი ერთად', price: 15, limit: '2/week', type: 'weekly', max: 2, minLevel: 1, oneTime: false },
-     { id: 'new_game', name: '🎮 ახალი თამაში', price: 20, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
-     { id: 'red_bull', name: "🧃 RED ''BELL''", price: 20, limit: '1/day', type: 'daily', max: 1, minLevel: 1, oneTime: false },
-     { id: 'money_temu', name: '🛍️ 5 GEL Temu-ზე', price: 50, limit: '1/week', type: 'weekly', max: 1, minLevel: 1, oneTime: false },
-     { id: 'silent_agreement', name: '🤫 ჩუმი თანხმობა', description: 'ნებისმიერი კამათის მოგება მომდევნო 10 საათში — მე უბრალოდ ვაღიარებ შენს სიმართლეს, განხილვის გარეშე.', price: 80, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
-     { id: 'spa_salon', name: '💆‍♀️ SPA სალონი', description: 'სახის მოვლა + მასაჟი', price: 85, limit: 'unlimited', type: 'none', minLevel: 4, oneTime: true },
-     { id: 'magic_nightstand', name: '🪄🛏️ ტუმბოჩკა-სამობრანკა', description: '5 დღის განმავლობაში: ტუმბოჩკას დაალაგებს “დვორეცკი”, და წყალი თვითონ შეივსება.', price: 200, limit: '1/week', type: 'weekly', max: 1, minLevel: 1, oneTime: false },
-     { id: 'day_off', name: '🌴 დასვენების დღე', price: 150, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
-     { id: 'admin_hour', name: '⚙️ ადმინი 1 საათით', price: 100, limit: 'unlimited', type: 'none', minLevel: 5, oneTime: true },
-     { id: 'butler_breakfast', name: '☕🍳 ყავა+საუზმე საწოლში', price: 60, limit: 'unlimited', type: 'none', minLevel: 5, oneTime: true }
- ];
-
-function getShopPurchasedMap() {
-    if (!appState.dailyData || typeof appState.dailyData !== 'object') {
-        appState.dailyData = { tasks: {} };
-    }
-    if (!appState.dailyData.shop || typeof appState.dailyData.shop !== 'object') {
-        appState.dailyData.shop = {};
-    }
-    if (!appState.dailyData.shop.purchased || typeof appState.dailyData.shop.purchased !== 'object') {
-        appState.dailyData.shop.purchased = {};
-    }
-    return appState.dailyData.shop.purchased;
-}
-
-function isShopItemPurchased(itemId) {
-    const purchased = getShopPurchasedMap();
-    return purchased[itemId] === true;
-}
-
-function markShopItemPurchased(itemId) {
-    const purchased = getShopPurchasedMap();
-    purchased[itemId] = true;
-}
-
-function rollDailyDiscount() {
-    const totalWeight = DISCOUNT_TIERS.reduce((sum, t) => sum + t.weight, 0);
-    let random = Math.random() * totalWeight;
-    for (const tier of DISCOUNT_TIERS) {
-        random -= tier.weight;
-        if (random <= 0) return tier.percent;
-    }
-    return DISCOUNT_TIERS[0].percent;
-}
-
-function isDailyDiscountAvailable() {
-    if (!appState.lastDailyDiscount) return true;
-    return Date.now() - appState.lastDailyDiscount >= DAILY_DISCOUNT_COOLDOWN_MS;
-}
-
-function getDailyDiscountTimeLeft() {
-    if (!appState.lastDailyDiscount) return 0;
-    const elapsed = Date.now() - appState.lastDailyDiscount;
-    const remaining = DAILY_DISCOUNT_COOLDOWN_MS - elapsed;
-    return Math.max(0, remaining);
-}
-
-async function claimDailyDiscount() {
-    if (!isDailyDiscountAvailable()) {
-        showNotification('სკიდკა ხელმისაწვდომია რომელიმე დროიდან', 'error');
-        return;
-    }
-    const discount = rollDailyDiscount();
-    const randomItem = shopItems[Math.floor(Math.random() * shopItems.length)];
-    appState.lastDailyDiscount = Date.now();
-    appState.activeDiscount = {
-        itemId: randomItem.id,
-        percent: discount,
-        expiresAt: Date.now() + DISCOUNT_DURATION_MS
+// ТОВАРЫ МАГАЗИНА С ЛИМИТАМИ
+const shopItems = [
+    { id: 'vr', name: '🥽 VR 20 წთ', price: 20, limit: '10/day', type: 'daily', max: 10, minLevel: 1, oneTime: false },
+    { id: 'vr_hour', name: '🥽 VR 1 სთ', price: 50, limit: '3/day', type: 'daily', max: 3, minLevel: 1, oneTime: false },
+    { id: 'movie', name: '🎬 ფილმი ერთად', price: 15, limit: '2/week', type: 'weekly', max: 2, minLevel: 1, oneTime: false },
+    { id: 'new_game', name: '🎮 ახალი თამაში', price: 20, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
+    { id: 'red_bull', name: "🧃 RED ''BELL''", price: 20, limit: '1/day', type: 'daily', max: 1, minLevel: 1, oneTime: false },
+    { id: 'money_temu', name: '🛍️ 5 GEL Temu-ზე', price: 50, limit: '1/week', type: 'weekly', max: 1, minLevel: 1, oneTime: false },
+    { id: 'silent_agreement', name: '🤫 ჩუმი თანხმობა', description: 'ნებისმიერი კამათის მოგება მომდევნო 10 საათში — მე უბრალოდ ვაღიარებ შენს სიმართლეს, განხილვის გარეშე.', price: 80, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
+    { id: 'spa_salon', name: '💆‍♀️ SPA სალონი', description: 'სახის მოვლა + მასაჟი', price: 85, limit: 'unlimited', type: 'none', minLevel: 4, oneTime: true },
+    { id: 'magic_nightstand', name: '🪄🛏️ ტუმბოჩკა-სამობრანკა', description: '5 დღის განმავლობაში: ტუმბოჩკას დაალაგებს “დვორეცკი”, და წყალი თვითონ შეივსება.', price: 200, limit: '1/week', type: 'weekly', max: 1, minLevel: 1, oneTime: false },
+    { id: 'day_off', name: '🌴 დასვენების დღე', price: 150, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
+    { id: 'admin_hour', name: '⚙️ ადმინი 1 საათით', price: 100, limit: 'unlimited', type: 'none', minLevel: 5, oneTime: true },
+    { id: 'butler_breakfast', name: '☕🍳 ყავა+საუზმე საწოლში', price: 60, limit: 'unlimited', type: 'none', minLevel: 5, oneTime: true }
+];
     };
     await saveToSupabase();
     showNotification(`🎉 თქვენ მიიღეთ ${discount}% ფასდაკლება ტოვარზე: ${randomItem.name}!`, 'success');
