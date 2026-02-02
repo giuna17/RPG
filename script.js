@@ -4291,6 +4291,16 @@ function isTaskCompleted(task) {
     return false;
 }
 
+// Функция для проверки доступности ежедневной скидки
+function isDailyDiscountAvailable() {
+    if (!appState.lastDiscountDate) return true;
+    const lastDate = new Date(appState.lastDiscountDate);
+    const today = new Date();
+    return lastDate.getDate() !== today.getDate() || 
+           lastDate.getMonth() !== today.getMonth() || 
+           lastDate.getFullYear() !== today.getFullYear();
+}
+
 // Функция для проверки, куплен ли товар
 function isShopItemPurchased(itemId) {
     if (!appState.purchases || !Array.isArray(appState.purchases)) return false;
