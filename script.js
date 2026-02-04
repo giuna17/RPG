@@ -3751,12 +3751,14 @@ async function loadFromSupabase() {
         normalizeLevelXp();
         
         // Загружаем бонусные данные
-        if (data.settings) {
+        if (data && data.settings) {
+            console.log('Полная структура settings из базы:', data.settings);
             appState.dailyBonusId = data.settings.dailyBonusId;
-            appState.dailyBonusDate = data.settings.dailyBonusDate;
+            appState.dailyBonusDate = data.settings.dailyBonusDate || null;
             appState.x2ButtonActive = data.settings.x2ButtonActive || false;
             appState.x2ButtonTaskId = data.settings.x2ButtonTaskId;
             appState.weeklyBonusId = data.settings.weeklyBonusId;
+            appState.weeklyBonusDate = data.settings.weeklyBonusDate || null;
             appState.weeklyBonusWeek = data.settings.weeklyBonusWeek;
             appState.x3ButtonActive = data.settings.x3ButtonActive || false;
             appState.x3ButtonTaskId = data.settings.x3ButtonTaskId;
