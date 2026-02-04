@@ -2608,6 +2608,35 @@ async function checkAllTaskAchievements() {
         await checkTaskCountAchievements(parseInt(taskId));
     }
 }
+
+// Получение прогресса достижений для задачи
+function getTaskAchievementProgress(taskId) {
+    if (!taskAchievements[taskId]) return null;
+    
+    // Считаем выполнения задачи
+    const taskHistory = appState.history.filter(entry => 
+        entry.type === 'task' && entry.taskId === taskId
+    );
+    const completionCount = taskHistory.length;
+    
+    const progress = [];
+    const achievements = taskAchievements[taskId];
+    
+    for (const [requiredCount, achievement] of Object.entries(achievements)) {
+        const count = parseInt(requiredCount);
+        const isEarned = appState.achievements.includes(`task_${achievement.achievementId}`);
+        
+        progress.push({
+            current: Math.min(completionCount, count),
+            required: count,
+            percent: Math.min(100, (completionCount / count) * 100),
+            earned: isEarned,
+            bonus: achievement.bonus
+        });
+    }
+    
+    return progress;
+}
 async function checkTaskAchievements() {
     // Get the current user's achievements to check if they already have them
     const userAchievements = appState.achievements || [];
@@ -4374,6 +4403,12 @@ async function handleTaskComplete(e) {
     const bonusPoints = getTaskBonusPoints(taskId);
     let totalPoints = (task.points + bonusPoints) * count * bonusMultiplier;
     
+    console.log('💰 Подсчет очков для задачи:', task.name);
+    console.log('- Базовые очки:', task.points);
+    console.log('- Бонус от достижений:', bonusPoints);
+    console.log('- Множитель:', bonusMultiplier);
+    console.log('- Итого очков:', totalPoints);
+    
     console.log('Баланс до выполнения:', appState.totalPoints, '(тип:', typeof appState.totalPoints, ')');
     console.log('Выполнение задачи:', task.name, 'множитель:', bonusMultiplier, 'очки:', totalPoints);
     
@@ -4552,11 +4587,27 @@ function renderDailyTasksNow() {
                 limitText += ' (X2: ' + bonusStatus.remaining + '/2)';
             }
             
+            // Добавляем прогресс-бары достижений
+            const achievementProgress = getTaskAchievementProgress(task.id);
+            let progressHtml = '';
+            if (achievementProgress) {
+                progressHtml = '<div class="achievement-progress">' + 
+                    achievementProgress.map(prog => 
+                        '<div class="progress-item">' +
+                        '<div class="progress-bar">' +
+                        '<div class="progress-fill" style="width: ' + prog.percent + '%"></div>' +
+                        '</div>' +
+                        '<span class="progress-text">' + prog.current + '/' + prog.required + '</span>' +
+                        '</div>'
+                    ).join('') +
+                    '</div>';
+            }
+            
             const cancelBtnHtml = pendingForTask
                 ? '<button class="task-cancel-btn" data-pending-id="' + pendingForTask.id + '" data-task-id="' + task.id + '" style="margin-left:8px; padding:8px 10px; border-radius:10px; border:1px solid rgba(0,0,0,0.15); background:#fff; cursor:pointer;">Отменить</button>'
                 : '';
 
-            const taskHtml = '<div class="task-left"><span class="task-name">' + task.name + '</span><div class="task-meta"><span class="task-points">' + pointsText + '</span><span class="task-limits">' + limitText + '</span></div></div><div class="task-right"><button class="task-complete-btn" data-task-id="' + task.id + '"' + (buttonDisabled ? ' disabled' : '') + '>' + buttonText + '</button>' + cancelBtnHtml + '</div>';
+            const taskHtml = '<div class="task-left"><span class="task-name">' + task.name + '</span><div class="task-meta"><span class="task-points">' + pointsText + '</span><span class="task-limits">' + limitText + '</span></div>' + progressHtml + '</div><div class="task-right"><button class="task-complete-btn" data-task-id="' + task.id + '"' + (buttonDisabled ? ' disabled' : '') + '>' + buttonText + '</button>' + cancelBtnHtml + '</div>';
             
             taskDiv.innerHTML = taskHtml;
             tasksGrid.appendChild(taskDiv);
