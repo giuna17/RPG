@@ -4301,6 +4301,47 @@ function isDailyDiscountAvailable() {
            lastDate.getFullYear() !== today.getFullYear();
 }
 
+// Получить время до следующей скидки
+function getDailyDiscountTimeLeft() {
+    const now = new Date();
+    const tomorrow = new Date(now);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    tomorrow.setHours(0, 0, 0, 0);
+    return tomorrow - now;
+}
+
+// Получить ежедневную скидку
+function claimDailyDiscount() {
+    if (!isDailyDiscountAvailable()) {
+        showNotification('Скидка уже получена сегодня!', 'error');
+        return;
+    }
+    
+    // Случайный товар для скидки
+    const randomItem = shopItems[Math.floor(Math.random() * shopItems.length)];
+    const discountPercent = Math.floor(Math.random() * 31) + 10; // 10-40%
+    
+    // Устанавливаем активную скидку
+    appState.activeDiscount = {
+        itemId: randomItem.id,
+        percent: discountPercent,
+        expiresAt: Date.now() + (24 * 60 * 60 * 1000) // 24 часа
+    };
+    
+    // Обновляем дату последней скидки
+    appState.lastDiscountDate = new Date().toISOString();
+    
+    // Обновляем интерфейс
+    updateDailyDiscountButton();
+    renderShop();
+    
+    // Показываем уведомление
+    showNotification(`🎉 Получена скидка ${discountPercent}% на ${randomItem.name}!`, 'success');
+    
+    // Сохраняем в Supabase
+    saveToSupabase();
+}
+
 // Функция для проверки, куплен ли товар
 function isShopItemPurchased(itemId) {
     if (!appState.purchases || !Array.isArray(appState.purchases)) return false;
