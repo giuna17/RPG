@@ -18,6 +18,10 @@
       "use": "@vercel/static"
     },
     {
+      "src": "**/*.(mp3|wav|ogg)",
+      "use": "@vercel/static"
+    },
+    {
       "src": "**/*.(png|jpg|jpeg|gif|svg|ico|webp)",
       "use": "@vercel/static"
     }
