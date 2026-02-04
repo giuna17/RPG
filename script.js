@@ -4191,24 +4191,14 @@ async function handleTaskComplete(e) {
     console.log('Клик по кнопке:', e.target);
     
     const taskId = parseInt(e.target.getAttribute('data-task-id'));
-    const countElement = document.getElementById(`count-${taskId}`);
     
     console.log('ID задачи:', taskId);
-    console.log('Элемент счетчика:', countElement);
-    
-    if (!countElement) {
-        console.log('Элемент счетчика не найден для ID:', taskId);
-        return;
-    }
-    
-    const count = parseInt(countElement.value);
-    console.log('Количество:', count);
     
     const task = tasks.find(t => t.id === taskId);
     console.log('Найденная задача:', task);
     
-    if (!task || count <= 0) {
-        console.log('Неверные данные: задача не найдена или количество <= 0');
+    if (!task) {
+        console.log('Задача не найдена!');
         return;
     }
 
@@ -4221,13 +4211,10 @@ async function handleTaskComplete(e) {
         showNotification(`ლიმიტი ამოიწურა! ${getLimitText(limitInfo)}`, 'error');
         return;
     }
-    
-    if (count > limitInfo.remaining) {
-        console.log('Превышен лимит!');
-        showNotification(`ლიმიტი გადაჭარბებულია! ${getLimitText(limitInfo)}`, 'error');
-        return;
-    }
 
+    // Всегда выполняем задачу 1 раз
+    const count = 1;
+    
     // Применяем множитель
     const x3Mul = applyX3ToTask(taskId);
     const x2Mul = applyX2ToTask(taskId);
@@ -4410,7 +4397,7 @@ function renderDailyTasksNow() {
                 ? '<button class="task-cancel-btn" data-pending-id="' + pendingForTask.id + '" data-task-id="' + task.id + '" style="margin-left:8px; padding:8px 10px; border-radius:10px; border:1px solid rgba(0,0,0,0.15); background:#fff; cursor:pointer;">Отменить</button>'
                 : '';
 
-            const taskHtml = '<div class="task-left"><span class="task-name">' + task.name + '</span><div class="task-meta"><span class="task-points">' + pointsText + '</span><span class="task-limits">' + limitText + '</span></div></div><div class="task-right"><div class="task-selector"><select id="count-' + task.id + '">' + Array.from({length: Math.min(limitInfo.remaining + 1, 11)}, (_, i) => '<option value="' + i + '">' + i + '</option>').join('') + '</select><button class="task-complete-btn" data-task-id="' + task.id + '"' + (buttonDisabled ? ' disabled' : '') + '>' + buttonText + '</button>' + cancelBtnHtml + '</div></div>';
+            const taskHtml = '<div class="task-left"><span class="task-name">' + task.name + '</span><div class="task-meta"><span class="task-points">' + pointsText + '</span><span class="task-limits">' + limitText + '</span></div></div><div class="task-right"><button class="task-complete-btn" data-task-id="' + task.id + '"' + (buttonDisabled ? ' disabled' : '') + '>' + buttonText + '</button>' + cancelBtnHtml + '</div>';
             
             taskDiv.innerHTML = taskHtml;
             tasksGrid.appendChild(taskDiv);
