@@ -94,7 +94,7 @@ function bgmLog(...args) {
 function initBackgroundMusic() {
     if (backgroundMusic) return;
     
-    backgroundMusic = new Audio('https://sasheno.vercel.app/Kansas%20-%20Carry%20On%20Wayward%20Son.mp3');
+    backgroundMusic = new Audio('/public/Kansas - Carry On Wayward Son.mp3');
     backgroundMusic.loop = true;
     backgroundMusic.volume = 0.3;
     backgroundMusicReady = false;
@@ -113,7 +113,7 @@ function initBackgroundMusic() {
         bgmLog('BGM: Error loading music:', e);
         // Try again with the same file (maybe it was a temporary issue)
         setTimeout(() => {
-            backgroundMusic.src = 'https://sasheno.vercel.app/Kansas%20-%20Carry%20On%20Wayward%20Son.mp3';
+            backgroundMusic.src = '/public/Kansas - Carry On Wayward Son.mp3';
             backgroundMusic.load();
         }, 2000);
     });
