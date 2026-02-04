@@ -2383,18 +2383,11 @@ function getXPForLevel(targetLevel) {
      if (appState.level < 1) appState.level = 1;
      if (appState.totalXP < 0) appState.totalXP = 0;
 
-     // Проверяем не превышает ли ХП требуемый для текущего уровня
-     // Если превышает - повышаем уровень и сбрасываем ХП в 0
-     let levelUps = 0;
+     // XP хранится как прогресс ВНУТРИ текущего уровня.
+     // При повышении уровня переносим лишнее XP на следующий уровень.
      while (appState.totalXP >= getXPForLevel(appState.level)) {
-         appState.totalXP = 0; // Сбрасываем ХП в 0 для нового уровня
+         appState.totalXP -= getXPForLevel(appState.level);
          appState.level += 1;
-         levelUps++;
-         console.log(`🎉 LEVEL UP! Новый уровень: ${appState.level}, ХП сброшены в 0`);
-     }
-     
-     if (levelUps > 0) {
-         console.log(`🎉 Всего повышений уровня: ${levelUps}`);
      }
  }
 
@@ -2404,8 +2397,8 @@ function getLevelProgress() {
     const currentXP = appState.totalXP || 0;
     const nextLevelXP = getXPForLevel(currentLevel);
     const progressXP = currentXP;
-    const remainingXP = nextLevelXP - currentXP;
-    const progressPercent = (progressXP / nextLevelXP) * 100;
+    const remainingXP = Math.max(0, nextLevelXP - currentXP);
+    const progressPercent = nextLevelXP > 0 ? (progressXP / nextLevelXP) * 100 : 0;
     
     return {
         currentLevel,
@@ -2419,8 +2412,6 @@ function getLevelProgress() {
 
 // Добавление опыта пользователю
 async function addXP(amount, reason = 'task_completion') {
-    console.log(`🎯 Добавляем ${amount} XP. Причина: ${reason}`);
-    
     try {
         if (!xpRpcAvailable) {
             const oldLevel = appState.level || 1;
@@ -2428,7 +2419,6 @@ async function addXP(amount, reason = 'task_completion') {
             normalizeLevelXp();
 
             if (appState.level > oldLevel) {
-                console.log(`🎉 LEVEL UP! С ${oldLevel} на ${appState.level} уровень!`);
                 playSfx('level_up');
                 showLevelUpAnimation(oldLevel, appState.level);
                 checkLevelAchievements(appState.level);
@@ -2457,7 +2447,6 @@ async function addXP(amount, reason = 'task_completion') {
                 normalizeLevelXp();
 
                 if (appState.level > oldLevel) {
-                    console.log(`🎉 LEVEL UP! С ${oldLevel} на ${appState.level} уровень!`);
                     playSfx('level_up');
                     showLevelUpAnimation(oldLevel, appState.level);
                     checkLevelAchievements(appState.level);
@@ -2471,8 +2460,6 @@ async function addXP(amount, reason = 'task_completion') {
             return false;
         }
         
-        console.log('Результат добавления XP:', data);
-        
         // Обновляем локальное состояние
         appState.totalXP = data.total_xp;
         appState.level = data.new_level;
@@ -2480,7 +2467,6 @@ async function addXP(amount, reason = 'task_completion') {
         
         // Проверяем level up
         if (data.level_up) {
-            console.log(`🎉 LEVEL UP! С ${data.old_level} на ${data.new_level} уровень!`);
             playSfx('level_up');
             showLevelUpAnimation(data.old_level, data.new_level);
             checkLevelAchievements(data.new_level);
