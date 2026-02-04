@@ -110,7 +110,20 @@ function startBackgroundUpdates() {
             const currentRewardUserId = document.getElementById('adminRewardUserId')?.value || '';
             const currentTokensUserId = document.getElementById('adminTokensUserId')?.value || '';
             
+            // Сохраняем текущие токены чтобы проверить изменения
+            const prevPointTokens = appState.pointRollTokens || 0;
+            const prevXpTokens = appState.xpRollTokens || 0;
+            
             await loadFromSupabase();
+            
+            // Проверяем изменились ли токены
+            const newPointTokens = appState.pointRollTokens || 0;
+            const newXpTokens = appState.xpRollTokens || 0;
+            
+            if (newPointTokens > prevPointTokens || newXpTokens > prevXpTokens) {
+                console.log('Обнаружены новые токены! POINT:', prevPointTokens, '->', newPointTokens, 'XP:', prevXpTokens, '->', newXpTokens);
+                showNotification(`Получены токены: POINT ROLL +${newPointTokens - prevPointTokens}, XP ROLL +${newXpTokens - prevXpTokens}`, 'success');
+            }
             
             // Восстанавливаем значения форм
             if (document.getElementById('adminRewardUserId')) {
@@ -3671,6 +3684,10 @@ async function saveToSupabase() {
     };
 
     console.log('Отправляемые данные:', userData);
+    console.log('Токены в appState перед сохранением:', {
+        pointRollTokens: appState.pointRollTokens,
+        xpRollTokens: appState.xpRollTokens
+    });
 
     const { data, error } = await window.sb
         .from('user_data')
@@ -3759,6 +3776,10 @@ async function loadFromSupabase() {
         console.log('История загружена:', appState.history.length, 'записей');
         console.log('Бонус ID:', appState.dailyBonusId, 'Дата:', appState.dailyBonusDate);
         console.log('RPG данные - Уровень:', appState.level, 'XP:', appState.totalXP, 'Достижений:', appState.achievements.length);
+        console.log('Загруженные токены:', {
+            pointRollTokens: appState.pointRollTokens,
+            xpRollTokens: appState.xpRollTokens
+        });
         
         // Обновляем отображение XP и достижений
         updateXPDisplay();
@@ -5240,7 +5261,7 @@ async function initApp() {
     // Загружаем данные
     await loadFromSupabase();
     
-    // Запускаем тихие фоновые обновления
+    // Запускаем тихие фоновые обновления для всех пользователей
     startBackgroundUpdates();
     
     // Очищаем истёкшую скидку после загрузки
