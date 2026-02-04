@@ -4570,16 +4570,19 @@ function renderDailyTasksNow() {
             // Формируем текст поинтов с учетом бонуса
             let pointsText = task.points + ' pts';
             const bonusPoints = getTaskBonusPoints(task.id);
+            console.log(`🎨 Отображение задачи ${task.name}: базовые=${task.points}, бонус=${bonusPoints}`);
             if (bonusPoints > 0) {
-                pointsText = (task.points + bonusPoints) + ' pts <span class="bonus-badge">+' + bonusPoints + '</span>';
+                pointsText = task.points + ' pts <span class="bonus-badge">+' + bonusPoints + '</span>';
             }
             if (appState.x3ButtonActive && appState.x3ButtonTaskId === task.id) {
                 const totalPoints = (task.points + bonusPoints) * 3;
-                pointsText = totalPoints + ' pts <span class="x2-badge">X3</span>';
+                pointsText = task.points + ' pts <span class="bonus-badge">+' + bonusPoints + '</span> <span class="x2-badge">X3</span>';
             } else if (appState.x2ButtonActive && appState.x2ButtonTaskId === task.id) {
                 const totalPoints = (task.points + bonusPoints) * 2;
-                pointsText = totalPoints + ' pts <span class="x2-badge">X2</span>';
+                pointsText = task.points + ' pts <span class="bonus-badge">+' + bonusPoints + '</span> <span class="x2-badge">X2</span>';
             }
+            
+            console.log(`🎨 Итоговый текст для ${task.name}: "${pointsText}"`);
             
             // Формируем текст лимитов
             let limitText = getLimitText(limitInfo);
@@ -4597,7 +4600,7 @@ function renderDailyTasksNow() {
                         '<div class="progress-bar">' +
                         '<div class="progress-fill" style="width: ' + prog.percent + '%"></div>' +
                         '</div>' +
-                        '<span class="progress-text">' + prog.current + '/' + prog.required + '</span>' +
+                        '<span class="progress-text">' + prog.current + '/' + prog.required + ' (+' + prog.bonus + ' pts)</span>' +
                         '</div>'
                     ).join('') +
                     '</div>';

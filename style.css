@@ -743,8 +743,9 @@ h2 {
 .progress-text {
     font-size: 11px;
     color: rgba(255, 255, 255, 0.7);
-    min-width: 45px;
+    min-width: 80px;
     text-align: right;
+    white-space: nowrap;
 }
 
 @keyframes pulse {
