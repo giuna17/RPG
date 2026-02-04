@@ -111,10 +111,11 @@ function initBackgroundMusic() {
     
     backgroundMusic.addEventListener('error', (e) => {
         bgmLog('BGM: Error loading music:', e);
-        // Try fallback
-        backgroundMusic.src = 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3';
-        backgroundMusic.load();
-        bgmLog('📥 Загрузка музыки началась...');
+        // Try again with the same file (maybe it was a temporary issue)
+        setTimeout(() => {
+            backgroundMusic.src = 'https://sasheno.vercel.app/Kansas%20-%20Carry%20On%20Wayward%20Son.mp3';
+            backgroundMusic.load();
+        }, 2000);
     });
     
     // Set initial state to playing (but not actually playing until user interaction)
