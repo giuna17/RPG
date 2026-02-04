@@ -83,7 +83,137 @@ let adminFormDraft = {
     xpTokens: ''
 };
 
-// Тихое фоновое обновление
+// Фоновая музыка
+let backgroundMusic = null;
+let backgroundMusicReady = false;
+
+function bgmLog(...args) {
+    return;
+}
+
+function initBackgroundMusic() {
+    if (backgroundMusic) return;
+    
+    backgroundMusic = new Audio('music-icon/Kansas - Carry On Wayward Son (Official Audio).mp3');
+    backgroundMusic.loop = true;
+    backgroundMusic.volume = 0.3;
+    backgroundMusicReady = false;
+    
+    // iOS/Safari compatibility
+    backgroundMusic.playsInline = true;
+    backgroundMusic.load();
+    
+    // Set up event listeners
+    backgroundMusic.addEventListener('canplaythrough', () => {
+        backgroundMusicReady = true;
+        bgmLog('BGM: Music ready to play');
+    });
+    
+    backgroundMusic.addEventListener('error', (e) => {
+        bgmLog('BGM: Error loading music:', e);
+        // Try fallback
+        backgroundMusic.src = 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3';
+        backgroundMusic.load();
+        bgmLog('📥 Загрузка музыки началась...');
+    });
+    
+    // Set initial state to playing (but not actually playing until user interaction)
+    window.musicIsPlaying = true;
+    updateMusicUI(true);
+    
+    // Add global click listener for first interaction
+    if (!window.musicInteractionAdded) {
+        document.addEventListener('click', handleFirstMusicInteraction, { once: true, capture: true });
+        document.addEventListener('touchstart', handleFirstMusicInteraction, { once: true, capture: true });
+        window.musicInteractionAdded = true;
+    }
+}
+
+// Handle first user interaction to start music
+function handleFirstMusicInteraction(e) {
+    // Don't trigger if clicking on the music toggle itself
+    if (e.target.closest('#musicToggle')) return;
+    
+    if (backgroundMusic && backgroundMusicReady && window.musicIsPlaying) {
+        attemptPlayMusic();
+    }
+}
+
+function toggleBackgroundMusic() {
+    if (!backgroundMusic) {
+        initBackgroundMusic();
+        return;
+    }
+    
+    if (window.musicIsPlaying) {
+        backgroundMusic.pause();
+        window.musicIsPlaying = false;
+        updateMusicUI(false);
+    } else {
+        attemptPlayMusic();
+        window.musicIsPlaying = true;
+        updateMusicUI(true);
+    }
+}
+
+// Update music UI
+function updateMusicUI(isPlaying) {
+    const musicText = document.getElementById('musicText');
+    if (musicText) {
+        musicText.textContent = isPlaying ? 'MUSIC ON' : 'MUSIC OFF';
+        const btn = musicText.closest('.music-toggle-btn');
+        if (btn) {
+            if (isPlaying) {
+                btn.classList.add('playing');
+            } else {
+                btn.classList.remove('playing');
+            }
+        }
+    }
+}
+
+function attemptPlayMusic() {
+    const musicBtn = document.getElementById('musicToggle');
+    const musicText = document.getElementById('musicText');
+
+    if (!backgroundMusic) return;
+    if (musicBtn) musicBtn.disabled = false;
+    
+    if (backgroundMusic.paused) {
+        // ПРИНУДИТЕЛЬНОЕ ВОСПРОИЗВЕДЕНИЕ (внутри клика)
+        backgroundMusic.volume = 0.3;
+        backgroundMusic.play().then(() => {
+            if (musicBtn) musicBtn.classList.add('playing');
+            if (musicText) musicText.textContent = 'MUSIC OFF';
+            bgmLog('🎵🔊 МУЗЫКА ВКЛЮЧЕНА!');
+        }).catch((error) => {
+            bgmLog('🔇 Ошибка воспроизведения:', error);
+            // Если ещё не докачалось — попробуем как только станет готово
+            if (!backgroundMusicReady) {
+                const onReadyTryPlay = () => {
+                    backgroundMusic.removeEventListener('canplaythrough', onReadyTryPlay);
+                    backgroundMusic.play().then(() => {
+                        if (musicBtn) musicBtn.classList.add('playing');
+                        if (musicText) musicText.textContent = 'MUSIC OFF';
+                        bgmLog('🎵 Музыка включена после готовности');
+                    }).catch((err2) => {
+                        bgmLog('🔇 Всё ещё заблокировано/ошибка:', err2);
+                    });
+                };
+                backgroundMusic.addEventListener('canplaythrough', onReadyTryPlay);
+                backgroundMusic.load();
+            }
+        });
+    } else {
+        backgroundMusic.pause();
+        if (musicBtn) musicBtn.classList.remove('playing');
+        if (musicText) musicText.textContent = 'MUSIC ON';
+        bgmLog('🔇 Музыка выключена');
+    }
+}
+
+// Глобальная функция для доступа из HTML
+window.toggleBackgroundMusic = toggleBackgroundMusic;
 let backgroundUpdateInterval = null;
 let lastBackgroundUpdate = 0;
 
@@ -92,69 +222,74 @@ function startBackgroundUpdates() {
         clearInterval(backgroundUpdateInterval);
     }
     
-    // Обновляем каждые 5 секунд
+    // Обновляем каждые 10 секунд, но с умной проверкой изменений
     backgroundUpdateInterval = setInterval(async () => {
         try {
             const now = Date.now();
             
             // Не обновляем если прошло мало времени
-            if (now - lastBackgroundUpdate < 4000) return;
+            if (now - lastBackgroundUpdate < 8000) return;
             
-            console.log('Тихое фоновое обновление...');
+            console.log('🔄 Проверка изменений...');
             
-            // Сохраняем текущую вкладку чтобы не переключаться
-            const activeTab = document.querySelector('.tab-content.active');
-            const activeTabId = activeTab ? activeTab.id : null;
-            
-            // Сохраняем текущие значения форм чтобы не сбрасывать
-            const currentRewardUserId = document.getElementById('adminRewardUserId')?.value || '';
-            const currentTokensUserId = document.getElementById('adminTokensUserId')?.value || '';
-            
-            // Сохраняем текущие токены чтобы проверить изменения
+            // Сохраняем текущее состояние для сравнения
+            const prevPoints = appState.totalPoints || 0;
+            const prevXP = appState.totalXP || 0;
+            const prevLevel = appState.level || 1;
             const prevPointTokens = appState.pointRollTokens || 0;
             const prevXpTokens = appState.xpRollTokens || 0;
+            const prevHistoryLength = appState.history ? appState.history.length : 0;
+            const prevPendingTasks = appState.pendingTasks ? appState.pendingTasks.length : 0;
             
             await loadFromSupabase();
             
-            // Проверяем изменились ли токены
+            // Проверяем реальные изменения
+            const newPoints = appState.totalPoints || 0;
+            const newXP = appState.totalXP || 0;
+            const newLevel = appState.level || 1;
             const newPointTokens = appState.pointRollTokens || 0;
             const newXpTokens = appState.xpRollTokens || 0;
+            const newHistoryLength = appState.history ? appState.history.length : 0;
+            const newPendingTasks = appState.pendingTasks ? appState.pendingTasks.length : 0;
             
-            if (newPointTokens > prevPointTokens || newXpTokens > prevXpTokens) {
-                console.log('Обнаружены новые токены! POINT:', prevPointTokens, '->', newPointTokens, 'XP:', prevXpTokens, '->', newXpTokens);
-                // Убрали уведомление о токенах
-            }
+            const hasChanges = (
+                newPoints > prevPoints ||
+                newXP > prevXP ||
+                newLevel > prevLevel ||
+                newPointTokens > prevPointTokens ||
+                newXpTokens > prevXpTokens ||
+                newHistoryLength > prevHistoryLength ||
+                newPendingTasks !== prevPendingTasks
+            );
             
-            // Восстанавливаем значения форм
-            if (document.getElementById('adminRewardUserId')) {
-                document.getElementById('adminRewardUserId').value = currentRewardUserId;
-            }
-            if (document.getElementById('adminTokensUserId')) {
-                document.getElementById('adminTokensUserId').value = currentTokensUserId;
-            }
-            
-            // Возвращаемся на ту же вкладку
-            if (activeTabId) {
-                const tabBtn = document.querySelector(`[data-tab="${activeTabId}"]`);
-                if (tabBtn) {
-                    tabBtn.click();
+            if (hasChanges) {
+                console.log('✅ Обнаружены изменения! Обновляем интерфейс...');
+                
+                // Обновляем только если есть реальные изменения
+                updatePointsDisplay();
+                updateXPDisplay();
+                updateSpinButton();
+                updateXpSpinButton();
+                renderDailyTasks();
+                renderHistory();
+                
+                if (newPointTokens > prevPointTokens || newXpTokens > prevXpTokens) {
+                    console.log('🎁 Новые токены! POINT:', prevPointTokens, '->', newPointTokens, 'XP:', prevXpTokens, '->', newXpTokens);
                 }
+                
+                if (newPendingTasks < prevPendingTasks) {
+                    console.log('✅ Задача одобрена админом!');
+                }
+            } else {
+                console.log('📭 Нет изменений, пропускаем обновление');
             }
-            
-            // Обновляем кнопки и интерфейс
-            updatePointsDisplay();
-            updateXPDisplay();
-            updateSpinButton();
-            updateXpSpinButton();
-            checkAndAwardTokens();
             
             lastBackgroundUpdate = now;
-            console.log('Фоновое обновление завершено');
             
         } catch (error) {
             console.error('Ошибка фонового обновления:', error);
         }
-    }, 5000); // 5 секунд
+    }, 10000); // 10 секунд с умной проверкой
 }
 
 function stopBackgroundUpdates() {
@@ -5553,6 +5688,9 @@ async function initApp() {
     document.addEventListener('pointerdown', () => {
         playSfx('purchase');
     }, { once: true });
+    
+    // Инициализация фоновой музыки
+    initBackgroundMusic();
     
     // Показываем пользовательский интерфейс
     const userSection = document.querySelector('.user-section');
