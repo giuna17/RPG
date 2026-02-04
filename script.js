@@ -2462,7 +2462,152 @@ async function getPredefinedAchievements() {
     }
 }
 
-// Проверка достижений при выполнении задач
+// Достижения для подсчета выполнений заданий с бонусными PTS
+const taskAchievements = {
+    1: { // Wash dishes
+        10: { bonus: 1, achievementId: 'wash_dishes_10' },
+        50: { bonus: 2, achievementId: 'wash_dishes_50' }
+    },
+    2: { // Take out trash
+        10: { bonus: 1, achievementId: 'take_out_trash_10' },
+        50: { bonus: 2, achievementId: 'take_out_trash_50' }
+    },
+    3: { // Go to shop
+        10: { bonus: 1, achievementId: 'go_to_shop_10' },
+        50: { bonus: 2, achievementId: 'go_to_shop_50' }
+    },
+    4: { // Go to dentist
+        3: { bonus: 10, achievementId: 'go_to_dentist_3' },
+        10: { bonus: 15, achievementId: 'go_to_dentist_10' }
+    },
+    5: { // Wash floors
+        10: { bonus: 1, achievementId: 'wash_floors_10' },
+        50: { bonus: 4, achievementId: 'wash_floors_50' }
+    },
+    6: { // Sweep floors
+        10: { bonus: 1, achievementId: 'sweep_floors_10' },
+        50: { bonus: 4, achievementId: 'sweep_floors_50' }
+    },
+    7: { // Dust from shelves
+        10: { bonus: 1, achievementId: 'dust_shelves_10' },
+        50: { bonus: 4, achievementId: 'dust_shelves_50' }
+    },
+    8: { // Water all plants
+        10: { bonus: 1, achievementId: 'water_plants_10' },
+        50: { bonus: 4, achievementId: 'water_plants_50' }
+    },
+    9: { // Clean toilet
+        10: { bonus: 5, achievementId: 'clean_toilet_10' },
+        50: { bonus: 5, achievementId: 'clean_toilet_50' }
+    },
+    10: { // Clean fridge
+        10: { bonus: 5, achievementId: 'clean_fridge_10' },
+        50: { bonus: 5, achievementId: 'clean_fridge_50' }
+    },
+    11: { // Wash windows
+        10: { bonus: 2, achievementId: 'wash_windows_10' },
+        50: { bonus: 5, achievementId: 'wash_windows_50' }
+    },
+    12: { // Clean all mirrors
+        10: { bonus: 2, achievementId: 'clean_mirrors_10' },
+        50: { bonus: 5, achievementId: 'clean_mirrors_50' }
+    },
+    13: { // Take shower
+        10: { bonus: 5, achievementId: 'take_shower_10' },
+        50: { bonus: 5, achievementId: 'take_shower_50' }
+    },
+    14: { // Drink 1.5L water
+        10: { bonus: 1, achievementId: 'drink_water_10' },
+        50: { bonus: 5, achievementId: 'drink_water_50' }
+    },
+    15: { // Cook simple dish
+        10: { bonus: 2, achievementId: 'cook_dish_10' },
+        50: { bonus: 3, achievementId: 'cook_dish_50' }
+    },
+    16: { // Pet carry
+        10: { bonus: 1, achievementId: 'pet_carry_10' },
+        50: { bonus: 2, achievementId: 'pet_carry_50' }
+    },
+    17: { // No internet
+        10: { bonus: 1, achievementId: 'no_internet_10' },
+        50: { bonus: 1, achievementId: 'no_internet_50' }
+    },
+    18: { // Brush teeth
+        10: { bonus: 1, achievementId: 'brush_teeth_10' },
+        50: { bonus: 2, achievementId: 'brush_teeth_50' }
+    },
+    19: { // Make coffee
+        10: { bonus: 1, achievementId: 'make_coffee_10' },
+        50: { bonus: 2, achievementId: 'make_coffee_50' }
+    },
+    20: { // Go to hospital
+        2: { bonus: 10, achievementId: 'go_to_hospital_2' },
+        50: { bonus: 10, achievementId: 'go_to_hospital_50' }
+    }
+};
+
+// Получение бонуса к PTS за достижения
+function getTaskBonusPoints(taskId) {
+    if (!appState.taskBonusPoints) {
+        appState.taskBonusPoints = {};
+    }
+    
+    return appState.taskBonusPoints[taskId] || 0;
+}
+
+// Проверка и выдача достижений для заданий
+async function checkTaskCountAchievements(taskId) {
+    if (!taskAchievements[taskId]) return;
+    
+    // Считаем выполнения задачи
+    const taskHistory = appState.history.filter(entry => 
+        entry.type === 'task' && entry.taskId === taskId
+    );
+    const completionCount = taskHistory.length;
+    
+    console.log(`Проверка достижений для задачи ${taskId}, выполнений: ${completionCount}`);
+    
+    // Проверяем каждый уровень достижений для этой задачи
+    const achievements = taskAchievements[taskId];
+    for (const [requiredCount, achievement] of Object.entries(achievements)) {
+        const count = parseInt(requiredCount);
+        
+        if (completionCount >= count) {
+            // Проверяем не получено ли уже это достижение
+            const achievementKey = `task_${achievement.achievementId}`;
+            if (!appState.achievements.includes(achievementKey)) {
+                // Выдаем достижение
+                appState.achievements.push(achievementKey);
+                
+                // Обновляем бонусные PTS для этой задачи
+                if (!appState.taskBonusPoints) {
+                    appState.taskBonusPoints = {};
+                }
+                appState.taskBonusPoints[taskId] = achievement.bonus;
+                
+                console.log(`🏆 Получено достижение: ${achievement.achievementId}, бонус +${achievement.bonus} PTS к задаче ${taskId}`);
+                showNotification(`🏆 Достижение: +${achievement.bonus} PTS к задаче!`, 'success');
+                playSfx('achievement');
+                
+                // Сохраняем
+                await saveToSupabase();
+            }
+        }
+    }
+}
+
+// Обновление функции подсчета очков с учетом бонусов
+function getTaskPointsWithBonus(taskId, originalPoints) {
+    const bonus = getTaskBonusPoints(taskId);
+    return originalPoints + bonus;
+}
+
+// Проверка достижений для всех задач
+async function checkAllTaskAchievements() {
+    for (const taskId of Object.keys(taskAchievements)) {
+        await checkTaskCountAchievements(parseInt(taskId));
+    }
+}
 async function checkTaskAchievements() {
     // Get the current user's achievements to check if they already have them
     const userAchievements = appState.achievements || [];
@@ -3693,7 +3838,8 @@ async function saveToSupabase() {
             pointRollTokens: appState.pointRollTokens || 0,
             xpRollTokens: appState.xpRollTokens || 0,
             lastPointTokenDate: appState.lastPointTokenDate || null,
-            lastXpTokenDate: appState.lastXpTokenDate || null
+            lastXpTokenDate: appState.lastXpTokenDate || null,
+            taskBonusPoints: appState.taskBonusPoints || {}
         },
         purchase_history: appState.purchaseHistory
     };
@@ -3785,21 +3931,27 @@ async function loadFromSupabase() {
             appState.x2ButtonActive = data.settings.x2ButtonActive || false;
             appState.x2ButtonTaskId = data.settings.x2ButtonTaskId;
             appState.weeklyBonusId = data.settings.weeklyBonusId;
-            appState.weeklyBonusDate = data.settings.weeklyBonusDate || null;
-            appState.weeklyBonusWeek = data.settings.weeklyBonusWeek;
+            appState.weeklyWeek = data.settings.weeklyWeek || null;
+            appState.weeklyDate = data.settings.weeklyDate || null;
             appState.x3ButtonActive = data.settings.x3ButtonActive || false;
             appState.x3ButtonTaskId = data.settings.x3ButtonTaskId;
-            appState.lastX2UsedAt = data.settings.lastX2UsedAt || null;
-            appState.lastX3UsedAt = data.settings.lastX3UsedAt || null;
-            appState.lastDailyDiscount = data.settings.lastDailyDiscount || null;
-            appState.activeDiscount = data.settings.activeDiscount || null;
             appState.lastSpinAt = data.settings.lastSpinAt || null;
             appState.lastXpSpinAt = data.settings.lastXpSpinAt || null;
+            appState.lastDiscountDate = data.settings.lastDiscountDate || null;
+            appState.activeDiscount = data.settings.activeDiscount || null;
+            appState.pendingRewards = data.settings.pendingRewards || [];
+            appState.claimedRewardIds = data.settings.claimedRewardIds || [];
             appState.pointRollTokens = data.settings.pointRollTokens || 0;
             appState.xpRollTokens = data.settings.xpRollTokens || 0;
             appState.lastPointTokenDate = data.settings.lastPointTokenDate || null;
             appState.lastXpTokenDate = data.settings.lastXpTokenDate || null;
+            appState.levelIcon = data.settings.levelIcon || '';
+            appState.userTitleId = data.settings.userTitleId || '';
+            appState.taskBonusPoints = data.settings.taskBonusPoints || {};
         }
+        
+        // Проверяем достижения для подсчета выполнений заданий
+        await checkAllTaskAchievements();
         
         console.log('Данные загружены из Supabase');
         console.log('История загружена:', appState.history.length, 'записей');
@@ -4215,11 +4367,12 @@ async function handleTaskComplete(e) {
     // Всегда выполняем задачу 1 раз
     const count = 1;
     
-    // Применяем множитель
+    // Применяем множитель и бонусы
     const x3Mul = applyX3ToTask(taskId);
     const x2Mul = applyX2ToTask(taskId);
     const bonusMultiplier = x3Mul !== 1 ? x3Mul : x2Mul;
-    let totalPoints = task.points * count * bonusMultiplier;
+    const bonusPoints = getTaskBonusPoints(taskId);
+    let totalPoints = (task.points + bonusPoints) * count * bonusMultiplier;
     
     console.log('Баланс до выполнения:', appState.totalPoints, '(тип:', typeof appState.totalPoints, ')');
     console.log('Выполнение задачи:', task.name, 'множитель:', bonusMultiplier, 'очки:', totalPoints);
@@ -4381,10 +4534,16 @@ function renderDailyTasksNow() {
             
             // Формируем текст поинтов с учетом бонуса
             let pointsText = task.points + ' pts';
+            const bonusPoints = getTaskBonusPoints(task.id);
+            if (bonusPoints > 0) {
+                pointsText = (task.points + bonusPoints) + ' pts <span class="bonus-badge">+' + bonusPoints + '</span>';
+            }
             if (appState.x3ButtonActive && appState.x3ButtonTaskId === task.id) {
-                pointsText = task.points + ' pts <span class="x2-badge">X3</span>';
+                const totalPoints = (task.points + bonusPoints) * 3;
+                pointsText = totalPoints + ' pts <span class="x2-badge">X3</span>';
             } else if (appState.x2ButtonActive && appState.x2ButtonTaskId === task.id) {
-                pointsText = task.points + ' pts <span class="x2-badge">X2</span>';
+                const totalPoints = (task.points + bonusPoints) * 2;
+                pointsText = totalPoints + ' pts <span class="x2-badge">X2</span>';
             }
             
             // Формируем текст лимитов
