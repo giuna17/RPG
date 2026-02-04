@@ -94,7 +94,7 @@ function bgmLog(...args) {
 function initBackgroundMusic() {
     if (backgroundMusic) return;
     
-    backgroundMusic = new Audio('music-icon/Kansas - Carry On Wayward Son (Official Audio).mp3');
+    backgroundMusic = new Audio('music-icon/Kansas - Carry On Wayward Son (Official Audio).mp3?v=1');
     backgroundMusic.loop = true;
     backgroundMusic.volume = 0.3;
     backgroundMusicReady = false;
