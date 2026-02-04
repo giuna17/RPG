@@ -2001,10 +2001,25 @@ function playSfx(type) {
         if (!audioCtx) {
             audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         }
+        
+        // Мобильные устройства: принудительно разблокируем AudioContext
         if (audioCtx.state === 'suspended') {
-            audioCtx.resume().catch(() => {});
+            audioCtx.resume().then(() => {
+                console.log('🔊 AudioContext разблокирован для мобильного устройства');
+                playSfxSound(type);
+            }).catch(err => {
+                console.warn('🔇 Не удалось разблокировать AudioContext:', err);
+            });
+        } else {
+            playSfxSound(type);
         }
+    } catch (error) {
+        console.warn('🔇 Ошибка звука:', error);
+    }
+}
 
+function playSfxSound(type) {
+    try {
         const now = audioCtx.currentTime;
 
         const playTone = (freq, startOffset, duration, peak = 0.35, wave = 'triangle') => {
@@ -2071,12 +2086,14 @@ function playSfx(type) {
             playNoiseBurst(0.00, 0.06, 0.22);
             playTone(523.25, 0.06, 0.18, 0.22, 'triangle');
             playTone(659.25, 0.06, 0.18, 0.18, 'triangle');
-            playTone(783.99, 0.06, 0.18, 0.14, 'triangle');
+            playTone(783.99, 0.12, 0.18, 0.14, 'triangle');
         } else if (type === 'level_up') {
-            playTone(523.25, 0.00, 0.14, 0.28, 'triangle');
-            playTone(659.25, 0.12, 0.16, 0.28, 'triangle');
-            playTone(783.99, 0.26, 0.18, 0.28, 'triangle');
-            playTone(1046.50, 0.42, 0.20, 0.26, 'triangle');
+            playTone(523.25, 0.00, 0.12, 0.25, 'sine');
+            playTone(659.25, 0.08, 0.12, 0.22, 'sine');
+            playTone(783.99, 0.16, 0.12, 0.18, 'sine');
+        } else if (type === 'error') {
+            playNoiseBurst(0.00, 0.08, 0.15);
+            playTone(110, 0.00, 0.12, 0.20, 'sawtooth');
         } else {
             playTone(440, 0.00, 0.12, 0.25, 'sine');
         }
