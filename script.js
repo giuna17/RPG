@@ -1011,6 +1011,7 @@ function openSpinModal() {
             playSfx('spin');
 
             const prize = pickWeightedPrize();
+            console.log('Колесо фортуны: выпал приз', prize);
             const segCount = DAILY_SPIN_PRIZES.length;
             const segAngle = (Math.PI * 2) / segCount;
             const idx = DAILY_SPIN_PRIZES.indexOf(prize);
@@ -1035,11 +1036,16 @@ function openSpinModal() {
                 } else {
                     playSfx('win');
 
-                    if (prize.points > 0) {
-                        if (typeof appState.totalPoints !== 'number') {
-                            appState.totalPoints = parseFloat(appState.totalPoints) || 0;
-                        }
+                    if (prize.points && prize.points > 0) {
+                        console.log('კოლესო ფორტუნა: დაემატა', prize.points, 'ქულა');
+                        appState.totalPoints = parseFloat(appState.totalPoints) || 0;
                         appState.totalPoints += prize.points;
+                        console.log('ახალი ბალანსი:', appState.totalPoints);
+                    } else if (prize.points < 0) {
+                        console.log('კოლესო ფორტუნა: მოხსნა', Math.abs(prize.points), 'ქულა');
+                        appState.totalPoints = parseFloat(appState.totalPoints) || 0;
+                        appState.totalPoints += prize.points; // prize.points უკვე უარყოფითია
+                        console.log('ახალი ბალანსი:', appState.totalPoints);
                     }
 
                     if (prize.xp > 0) {
@@ -1837,7 +1843,7 @@ async function setUserAlias(targetUserId, alias) {
 // ТОВАРЫ МАГАЗИНА С ЛИМИТАМИ
 const shopItems = [
     { id: 'vr', name: '🥽 VR 20 წთ', price: 20, limit: '10/day', type: 'daily', max: 10, minLevel: 1, oneTime: false },
-    { id: 'vr_hour', name: '🥽 VR 1 სთ', price: 50, limit: '3/day', type: 'daily', max: 3, minLevel: 1, oneTime: false },
+    { id: 'vr_hour', name: '🥽 VR 2 სთ', price: 50, limit: '3/day', type: 'daily', max: 3, minLevel: 1, oneTime: false },
     { id: 'movie', name: '🎬 ფილმი ერთად', price: 15, limit: '2/week', type: 'weekly', max: 2, minLevel: 1, oneTime: false },
     { id: 'new_game', name: '🎮 ახალი თამაში', price: 20, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
     { id: 'red_bull', name: '🧃 RED "BELL"', price: 20, limit: '1/day', type: 'daily', max: 1, minLevel: 1, oneTime: false },
