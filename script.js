@@ -11,6 +11,7 @@ let appState = {
     claimedRewardIds: [],
     pendingTasks: [],
     lastSpinAt: null,
+    lastXpSpinAt: null,
     levelIcon: '',
     userTitleId: '',
     weeklyBonusId: null,
@@ -640,14 +641,25 @@ const taskCategories = {
 };
 
 const DAILY_SPIN_PRIZES = [
-    { label: '1 pt', points: 1, xp: 0, weight: 22 },
-    { label: '2 pt', points: 2, xp: 0, weight: 16 },
-    { label: '5 pt', points: 5, xp: 0, weight: 10 },
-    { label: '50 pt', points: 50, xp: 0, weight: 1.5 },
-    { label: '100 pt', points: 100, xp: 0, weight: 1.0 },
-    { label: '5 XP', points: 0, xp: 5, weight: 22 },
-    { label: '25 XP', points: 0, xp: 25, weight: 12 },
-    { label: '50 XP', points: 0, xp: 50, weight: 3.5 }
+    { label: '1 pt', points: 1, xp: 0, weight: 20 },
+    { label: '5 pt', points: 5, xp: 0, weight: 15 },
+    { label: '10 pt', points: 10, xp: 0, weight: 10 },
+    { label: '20 pt', points: 20, xp: 0, weight: 5 },
+    { label: '30 pt', points: 30, xp: 0, weight: 3 },
+    { label: '50 pt', points: 50, xp: 0, weight: 2 },
+    { label: '100 pt', points: 100, xp: 0, weight: 1 },
+    { label: '💎 500 pt', points: 500, xp: 0, weight: 0.5, isJackpot: true }
+];
+
+const XP_SPIN_PRIZES = [
+    { label: '10 xp', points: 0, xp: 10, weight: 20 },
+    { label: '20 xp', points: 0, xp: 20, weight: 20 },
+    { label: '50 xp', points: 0, xp: 50, weight: 15 },
+    { label: '100 xp', points: 0, xp: 100, weight: 10 },
+    { label: '200 xp', points: 0, xp: 200, weight: 5 },
+    { label: '300 xp', points: 0, xp: 300, weight: 2 },
+    { label: '500 xp', points: 0, xp: 500, weight: 1 },
+    { label: '🏆 1000 xp', points: 0, xp: 1000, weight: 0.1, isJackpot: true }
 ];
 
 function getTodayIsoDate() {
@@ -836,6 +848,10 @@ function getSpinCooldownMs() {
     return 24 * 60 * 60 * 1000;
 }
 
+function getXpSpinCooldownMs() {
+    return 24 * 60 * 60 * 1000;
+}
+
 function canSpinNow() {
     const approvedToday = countApprovedTasksToday();
     if (approvedToday < 3) {
@@ -859,6 +875,30 @@ function canSpinNow() {
     return { ok: true, reason: 'ok', approvedToday };
 }
 
+function canXpSpinNow() {
+    const approvedToday = countApprovedTasksToday();
+    if (approvedToday < 5) {
+        return { ok: false, reason: 'need_tasks', approvedToday, required: 5 };
+    }
+
+    // Первое использование всегда доступно
+    if (!appState.lastXpSpinAt) {
+        return { ok: true, reason: 'ok', approvedToday };
+    }
+
+    const last = new Date(appState.lastXpSpinAt);
+    if (isNaN(last.getTime())) {
+        return { ok: true, reason: 'ok', approvedToday };
+    }
+
+    const remaining = getXpSpinCooldownMs() - (Date.now() - last.getTime());
+    if (remaining > 0) {
+        return { ok: false, reason: 'cooldown', approvedToday, remainingMs: remaining };
+    }
+
+    return { ok: true, reason: 'ok', approvedToday };
+}
+
 function pickWeightedPrize() {
     const total = DAILY_SPIN_PRIZES.reduce((s, p) => s + (Number(p.weight) || 0), 0);
     let r = Math.random() * total;
@@ -869,6 +909,16 @@ function pickWeightedPrize() {
     return DAILY_SPIN_PRIZES[0];
 }
 
+function pickWeightedXpPrize() {
+    const total = XP_SPIN_PRIZES.reduce((s, p) => s + (Number(p.weight) || 0), 0);
+    let r = Math.random() * total;
+    for (const p of XP_SPIN_PRIZES) {
+        r -= (Number(p.weight) || 0);
+        if (r <= 0) return p;
+    }
+    return XP_SPIN_PRIZES[0];
+}
+
 function updateSpinButton() {
     const btn = document.getElementById('spinButton');
     if (!btn) return;
@@ -876,15 +926,36 @@ function updateSpinButton() {
     btn.disabled = !status.ok;
     if (!status.ok) {
         if (status.reason === 'need_tasks') {
-            btn.title = `საჭიროა მინიმუმ 3 დადასტურებული დავალება დღეს (ახლა: ${status.approvedToday})`;
+            btn.title = `POINT ROLL: საჭიროა მინიმუმ 3 დადასტურებული დავალება დღეს (ახლა: ${status.approvedToday})`;
         } else if (status.reason === 'cooldown') {
             const mins = Math.ceil((status.remainingMs || 0) / 60000);
-            btn.title = `შემდეგი ცდა: ~${mins} წუთში`;
+            btn.title = `POINT ROLL: დარჩენილია ${mins} წუთი`;
         }
         btn.style.opacity = '0.6';
         btn.style.cursor = 'not-allowed';
     } else {
-        btn.title = 'დაატრიალე ბორბალი!';
+        btn.title = 'POINT ROLL: დააჭირეთ ბორბლის შესატრიალებლად';
+        btn.style.opacity = '1';
+        btn.style.cursor = 'pointer';
+    }
+}
+
+function updateXpSpinButton() {
+    const btn = document.getElementById('xpSpinButton');
+    if (!btn) return;
+    const status = canXpSpinNow();
+    btn.disabled = !status.ok;
+    if (!status.ok) {
+        if (status.reason === 'need_tasks') {
+            btn.title = `XP ROLL: საჭიროა მინიმუმ ${status.required} დადასტურებული დავალება დღეს (ახლა: ${status.approvedToday})`;
+        } else if (status.reason === 'cooldown') {
+            const mins = Math.ceil((status.remainingMs || 0) / 60000);
+            btn.title = `XP ROLL: დარჩენილია ${mins} წუთი`;
+        }
+        btn.style.opacity = '0.6';
+        btn.style.cursor = 'not-allowed';
+    } else {
+        btn.title = 'XP ROLL: დააჭირეთ ბორბლის შესატრიალებლად';
         btn.style.opacity = '1';
         btn.style.cursor = 'pointer';
     }
@@ -916,7 +987,7 @@ function openSpinModal() {
 
     box.innerHTML = `
         <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
-            <div style="font-weight:900; font-size:18px;">🎡 იღბლიანი ბორბალი</div>
+            <div style="font-weight:900; font-size:18px;">🎡 POINT ROLL</div>
             <button id="spinCloseBtn" style="border:none; background:transparent; font-size:22px; cursor:pointer;">×</button>
         </div>
         <div style="margin-top:12px; display:flex; justify-content:center;">
@@ -1062,6 +1133,182 @@ function openSpinModal() {
                     appState.lastSpinAt = new Date().toISOString();
                     updatePointsDisplay();
                     updateSpinButton();
+                    await saveToSupabase();
+
+                    if (resultEl) {
+                        resultEl.textContent = 'შენ მოიგე: ' + prize.label;
+                    }
+
+                    startBtn.disabled = false;
+                }
+            };
+
+            requestAnimationFrame(animate);
+        });
+    }
+}
+
+function openXpSpinModal() {
+    if (document.getElementById('xpSpinModal')) return;
+
+    const modal = document.createElement('div');
+    modal.id = 'xpSpinModal';
+    modal.style.position = 'fixed';
+    modal.style.top = '0';
+    modal.style.left = '0';
+    modal.style.width = '100%';
+    modal.style.height = '100%';
+    modal.style.background = 'rgba(0,0,0,0.6)';
+    modal.style.zIndex = '100000';
+    modal.style.display = 'flex';
+    modal.style.alignItems = 'center';
+    modal.style.justifyContent = 'center';
+
+    const box = document.createElement('div');
+    box.style.background = 'white';
+    box.style.borderRadius = '16px';
+    box.style.padding = '18px';
+    box.style.width = '92%';
+    box.style.maxWidth = '420px';
+    box.style.boxShadow = '0 18px 40px rgba(0,0,0,0.35)';
+
+    box.innerHTML = `
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+            <div style="font-weight:900; font-size:18px;">🎯 XP ROLL</div>
+            <button id="xpSpinCloseBtn" style="border:none; background:transparent; font-size:22px; cursor:pointer;">×</button>
+        </div>
+        <div style="margin-top:12px; display:flex; justify-content:center;">
+            <canvas id="xpSpinCanvas" width="320" height="320" style="border-radius:50%; background:#fff;"></canvas>
+        </div>
+        <div style="margin-top:12px; display:flex; gap:10px;">
+            <button id="xpSpinStartBtn" style="flex:1; padding:12px; border:none; border-radius:12px; background:#4CAF50; font-weight:900; cursor:pointer;">SPIN</button>
+        </div>
+        <div id="xpSpinResult" style="margin-top:10px; text-align:center; color:#333; font-weight:700;"></div>
+    `;
+
+    modal.appendChild(box);
+    document.body.appendChild(modal);
+
+    const close = () => {
+        modal.remove();
+    };
+
+    const closeBtn = document.getElementById('xpSpinCloseBtn');
+    if (closeBtn) closeBtn.addEventListener('click', close);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) close();
+    });
+
+    const canvas = document.getElementById('xpSpinCanvas');
+    const size = Math.max(220, Math.min(320, Math.floor(Math.min(window.innerWidth || 320, 480) * 0.78)));
+    if (canvas) {
+        canvas.width = size;
+        canvas.height = size;
+        canvas.style.width = size + 'px';
+        canvas.style.height = size + 'px';
+    }
+    const ctx = canvas.getContext('2d');
+    const center = canvas.width / 2;
+    const radius = center - 8;
+
+    const drawXpWheel = (angle = 0) => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const segCount = XP_SPIN_PRIZES.length;
+        const segAngle = (Math.PI * 2) / segCount;
+
+        for (let i = 0; i < segCount; i++) {
+            const start = angle + i * segAngle;
+            const end = start + segAngle;
+            ctx.beginPath();
+            ctx.moveTo(center, center);
+            ctx.arc(center, center, radius, start, end);
+            ctx.closePath();
+            ctx.fillStyle = i % 2 === 0 ? '#e8f5e9' : '#a5d6a7';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+            ctx.stroke();
+
+            ctx.save();
+            ctx.translate(center, center);
+            ctx.rotate(start + segAngle / 2);
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#222';
+            ctx.font = 'bold 13px Arial';
+            ctx.fillText(XP_SPIN_PRIZES[i].label, radius - 14, 5);
+            ctx.restore();
+        }
+
+        ctx.beginPath();
+        ctx.moveTo(center, 8);
+        ctx.lineTo(center - 12, 32);
+        ctx.lineTo(center + 12, 32);
+        ctx.closePath();
+        ctx.fillStyle = '#4CAF50';
+        ctx.fill();
+    };
+
+    drawXpWheel(0);
+
+    const startBtn = document.getElementById('xpSpinStartBtn');
+    const resultEl = document.getElementById('xpSpinResult');
+
+    if (startBtn) {
+        startBtn.addEventListener('click', async () => {
+            const status = canXpSpinNow();
+            if (!status.ok) {
+                if (status.reason === 'need_tasks') {
+                    showNotification(`XP ROLL: საჭიროა მინიმუმ ${status.required} დადასტურებული დავალება დღეს`, 'error');
+                } else if (status.reason === 'cooldown') {
+                    showNotification('XP ROLL: ჯერ არ არის ხელმისაწვდომი', 'error');
+                }
+                return;
+            }
+
+            startBtn.disabled = true;
+            if (resultEl) resultEl.textContent = '';
+            playSfx('spin');
+
+            const prize = pickWeightedXpPrize();
+            console.log('XP ROLL: выпал приз', prize);
+            const segCount = XP_SPIN_PRIZES.length;
+            const segAngle = (Math.PI * 2) / segCount;
+            const idx = XP_SPIN_PRIZES.indexOf(prize);
+
+            const spins = 6;
+            const targetCenterAngle = idx * segAngle + segAngle / 2;
+            const target = (Math.PI * 2) * spins - (Math.PI / 2) - targetCenterAngle;
+
+            const start = performance.now();
+            const duration = 2600;
+
+            const animate = async (ts) => {
+                const t = Math.min(1, (ts - start) / duration);
+                const eased = easeOutCubic(t);
+                const angle = target * eased;
+                drawXpWheel(angle);
+                if (t < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    playSfx('win');
+
+                    if (prize.xp > 0) {
+                        console.log('XP ROLL: начисляем', prize.xp, 'XP');
+                        await addXP(prize.xp, 'xp_spin');
+                        console.log('Новый уровень:', appState.level, 'XP:', appState.totalXP);
+                    }
+
+                    appState.history.unshift({
+                        description: 'XP Roll: ' + prize.label,
+                        points: 0,
+                        xp: prize.xp || 0,
+                        date: new Date().toISOString(),
+                        type: 'admin'
+                    });
+
+                    appState.lastXpSpinAt = new Date().toISOString();
+                    updatePointsDisplay();
+                    updateXPDisplay();
+                    updateXpSpinButton();
                     await saveToSupabase();
 
                     if (resultEl) {
@@ -3335,7 +3582,8 @@ async function saveToSupabase() {
             claimedRewardIds: appState.claimedRewardIds || [],
             levelIcon: appState.levelIcon || '',
             userTitleId: appState.userTitleId || '',
-            lastSpinAt: appState.lastSpinAt || null
+            lastSpinAt: appState.lastSpinAt || null,
+            lastXpSpinAt: appState.lastXpSpinAt || null
         },
         purchase_history: appState.purchaseHistory
     };
@@ -3418,6 +3666,7 @@ async function loadFromSupabase() {
             appState.lastDailyDiscount = data.settings.lastDailyDiscount || null;
             appState.activeDiscount = data.settings.activeDiscount || null;
             appState.lastSpinAt = data.settings.lastSpinAt || null;
+            appState.lastXpSpinAt = data.settings.lastXpSpinAt || null;
         }
         
         console.log('Данные загружены из Supabase');
@@ -3944,6 +4193,7 @@ function renderAll() {
     updatePointsDisplay();
     updateXPDisplay(); // Обновляем RPG-статистику включая титулы
     updateSpinButton();
+    updateXpSpinButton();
     renderDailyTasks();
     renderHistory();
     renderShop();
@@ -4938,15 +5188,30 @@ async function initApp() {
             if (spinBtn.disabled) {
                 const status = canSpinNow();
                 if (status.reason === 'need_tasks') {
-                    showNotification('საჭიროა მინიმუმ 3 დადასტურებული დავალება დღეს', 'error');
+                    showNotification(`POINT ROLL: საჭიროა მინიმუმ 3 დადასტურებული დავალება დღეს`, 'error');
                 } else if (status.reason === 'cooldown') {
-                    showNotification('ცდა შესაძლებელია 24 საათში ერთხელ', 'error');
-                } else {
-                    showNotification('ბორბალი ჯერ არ არის ხელმისაწვდომი', 'error');
+                    showNotification('POINT ROLL: ჯერ არ არის ხელმისაწვდომი', 'error');
                 }
                 return;
             }
             openSpinModal();
+        });
+    }
+
+    const xpSpinBtn = document.getElementById('xpSpinButton');
+    if (xpSpinBtn) {
+        xpSpinBtn.addEventListener('click', () => {
+            updateXpSpinButton();
+            if (xpSpinBtn.disabled) {
+                const status = canXpSpinNow();
+                if (status.reason === 'need_tasks') {
+                    showNotification(`XP ROLL: საჭიროა მინიმუმ ${status.required} დადასტურებული დავალება დღეს`, 'error');
+                } else if (status.reason === 'cooldown') {
+                    showNotification('XP ROLL: ჯერ არ არის ხელმისაწვდომი', 'error');
+                }
+                return;
+            }
+            openXpSpinModal();
         });
     }
 }
