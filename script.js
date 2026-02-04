@@ -94,7 +94,7 @@ function bgmLog(...args) {
 function initBackgroundMusic() {
     if (backgroundMusic) return;
     
-    backgroundMusic = new Audio('music-icon/Kansas - Carry On Wayward Son (Official Audio).mp3?v=1');
+    backgroundMusic = new Audio('https://giuna17.github.io/UR-MISSION/music-icon/Kansas%20-%20Carry%20On%20Wayward%20Son%20(Official%20Audio).mp3');
     backgroundMusic.loop = true;
     backgroundMusic.volume = 0.3;
     backgroundMusicReady = false;
