@@ -742,7 +742,8 @@ h2 {
 
 .progress-text {
     font-size: 11px;
-    color: rgba(255, 255, 255, 0.7);
+    color: #000000;
+    font-weight: bold;
     min-width: 80px;
     text-align: right;
     white-space: nowrap;
