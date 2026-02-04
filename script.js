@@ -83,6 +83,74 @@ let adminFormDraft = {
     xpTokens: ''
 };
 
+// Тихое фоновое обновление
+let backgroundUpdateInterval = null;
+let lastBackgroundUpdate = 0;
+
+function startBackgroundUpdates() {
+    if (backgroundUpdateInterval) {
+        clearInterval(backgroundUpdateInterval);
+    }
+    
+    // Обновляем каждые 5 секунд
+    backgroundUpdateInterval = setInterval(async () => {
+        try {
+            const now = Date.now();
+            
+            // Не обновляем если прошло мало времени
+            if (now - lastBackgroundUpdate < 4000) return;
+            
+            console.log('Тихое фоновое обновление...');
+            
+            // Сохраняем текущую вкладку чтобы не переключаться
+            const activeTab = document.querySelector('.tab-content.active');
+            const activeTabId = activeTab ? activeTab.id : null;
+            
+            // Сохраняем текущие значения форм чтобы не сбрасывать
+            const currentRewardUserId = document.getElementById('adminRewardUserId')?.value || '';
+            const currentTokensUserId = document.getElementById('adminTokensUserId')?.value || '';
+            
+            await loadFromSupabase();
+            
+            // Восстанавливаем значения форм
+            if (document.getElementById('adminRewardUserId')) {
+                document.getElementById('adminRewardUserId').value = currentRewardUserId;
+            }
+            if (document.getElementById('adminTokensUserId')) {
+                document.getElementById('adminTokensUserId').value = currentTokensUserId;
+            }
+            
+            // Возвращаемся на ту же вкладку
+            if (activeTabId) {
+                const tabBtn = document.querySelector(`[data-tab="${activeTabId}"]`);
+                if (tabBtn) {
+                    tabBtn.click();
+                }
+            }
+            
+            // Обновляем кнопки и интерфейс
+            updatePointsDisplay();
+            updateXPDisplay();
+            updateSpinButton();
+            updateXpSpinButton();
+            checkAndAwardTokens();
+            
+            lastBackgroundUpdate = now;
+            console.log('Фоновое обновление завершено');
+            
+        } catch (error) {
+            console.error('Ошибка фонового обновления:', error);
+        }
+    }, 5000); // 5 секунд
+}
+
+function stopBackgroundUpdates() {
+    if (backgroundUpdateInterval) {
+        clearInterval(backgroundUpdateInterval);
+        backgroundUpdateInterval = null;
+    }
+}
+
 const IS_MOBILE = (() => {
     try {
         return window.matchMedia && window.matchMedia('(max-width: 600px)').matches;
@@ -5141,8 +5209,12 @@ async function initApp() {
                     clearInterval(adminPendingPollTimer);
                     adminPendingPollTimer = null;
                 }
+                // Останавливаем фоновые обновления когда вкладка скрыта
+                stopBackgroundUpdates();
             } else {
                 startAdminPendingPoll();
+                // Возобновляем фоновые обновления когда вкладка активна
+                startBackgroundUpdates();
             }
         });
     }
@@ -5167,6 +5239,9 @@ async function initApp() {
     
     // Загружаем данные
     await loadFromSupabase();
+    
+    // Запускаем тихие фоновые обновления
+    startBackgroundUpdates();
     
     // Очищаем истёкшую скидку после загрузки
     if (appState.activeDiscount && Date.now() > appState.activeDiscount.expiresAt) {
@@ -5661,6 +5736,16 @@ function renderAdminPanel() {
                     console.log('Токены успешно добавлены');
                     showNotification(`Выдано токенов: POINT ROLL ${pointTokens}, XP ROLL ${xpTokens}`, 'success');
                     
+                    // Если выдаем токены себе, обновляем интерфейс
+                    const { data: { session } } = await window.sb.auth.getSession();
+                    if (session && session.user.id === targetUserId) {
+                        console.log('Токены выданы себе, обновляем интерфейс...');
+                        await loadFromSupabase();
+                        updateSpinButton();
+                        updateXpSpinButton();
+                        showNotification('Токены обновлены в вашем интерфейсе!', 'success');
+                    }
+                    
                     // Очищаем форму
                     if (tokensUserIdEl) tokensUserIdEl.value = '';
                     if (pointTokensEl) pointTokensEl.value = '';
@@ -5701,6 +5786,16 @@ function renderAdminPanel() {
                 }
 
                 showNotification(`Выдано токенов: POINT ROLL ${pointTokens}, XP ROLL ${xpTokens}`, 'success');
+                
+                // Если выдаем токены себе, обновляем интерфейс
+                const { data: { session } } = await window.sb.auth.getSession();
+                if (session && session.user.id === targetUserId) {
+                    console.log('Токены выданы себе, обновляем интерфейс...');
+                    await loadFromSupabase();
+                    updateSpinButton();
+                    updateXpSpinButton();
+                    showNotification('Токены обновлены в вашем интерфейсе!', 'success');
+                }
                 
                 // Очищаем форму
                 if (tokensUserIdEl) tokensUserIdEl.value = '';
