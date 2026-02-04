@@ -1,5 +1,7 @@
-// Состояние приложения
-let appState = {
+// Глобальные переменные
+let xpRpcAvailable = true; // Флаг доступности XP RPC
+
+const appState = {
     totalPoints: 0,
     history: [],
     savedDays: {},
@@ -12,6 +14,10 @@ let appState = {
     pendingTasks: [],
     lastSpinAt: null,
     lastXpSpinAt: null,
+    pointRollTokens: 0,
+    xpRollTokens: 0,
+    lastPointTokenDate: null,
+    lastXpTokenDate: null,
     levelIcon: '',
     userTitleId: '',
     weeklyBonusId: null,
@@ -71,7 +77,10 @@ let adminFormDraft = {
     rewardPoints: '',
     rewardXp: '',
     rewardDesc: '',
-    setBalance: ''
+    setBalance: '',
+    tokensUserId: '',
+    pointTokens: '',
+    xpTokens: ''
 };
 
 const IS_MOBILE = (() => {
@@ -853,50 +862,33 @@ function getXpSpinCooldownMs() {
 }
 
 function canSpinNow() {
+    // Проверяем есть ли токены
+    if (appState.pointRollTokens > 0) {
+        return { ok: true, reason: 'token', tokens: appState.pointRollTokens };
+    }
+    
+    // Альтернативно: проверяем старые условия (3 задания + кулдаун)
     const approvedToday = countApprovedTasksToday();
-    if (approvedToday < 3) {
-        return { ok: false, reason: 'need_tasks', approvedToday };
+    if (approvedToday >= 3 && (!appState.lastSpinAt || Date.now() - new Date(appState.lastSpinAt).getTime() >= getSpinCooldownMs())) {
+        return { ok: true, reason: 'tasks', approvedToday };
     }
-
-    if (!appState.lastSpinAt) {
-        return { ok: true, reason: 'ok', approvedToday };
-    }
-
-    const last = new Date(appState.lastSpinAt);
-    if (isNaN(last.getTime())) {
-        return { ok: true, reason: 'ok', approvedToday };
-    }
-
-    const remaining = getSpinCooldownMs() - (Date.now() - last.getTime());
-    if (remaining > 0) {
-        return { ok: false, reason: 'cooldown', approvedToday, remainingMs: remaining };
-    }
-
-    return { ok: true, reason: 'ok', approvedToday };
+    
+    return { ok: false, reason: 'no_tokens_or_tasks', approvedToday, tokens: appState.pointRollTokens };
 }
 
 function canXpSpinNow() {
+    // Проверяем есть ли токены
+    if (appState.xpRollTokens > 0) {
+        return { ok: true, reason: 'token', tokens: appState.xpRollTokens };
+    }
+    
+    // Альтернативно: проверяем старые условия (5 заданий + кулдаун)
     const approvedToday = countApprovedTasksToday();
-    if (approvedToday < 5) {
-        return { ok: false, reason: 'need_tasks', approvedToday, required: 5 };
+    if (approvedToday >= 5 && (!appState.lastXpSpinAt || Date.now() - new Date(appState.lastXpSpinAt).getTime() >= getXpSpinCooldownMs())) {
+        return { ok: true, reason: 'tasks', approvedToday };
     }
-
-    // Первое использование всегда доступно
-    if (!appState.lastXpSpinAt) {
-        return { ok: true, reason: 'ok', approvedToday };
-    }
-
-    const last = new Date(appState.lastXpSpinAt);
-    if (isNaN(last.getTime())) {
-        return { ok: true, reason: 'ok', approvedToday };
-    }
-
-    const remaining = getXpSpinCooldownMs() - (Date.now() - last.getTime());
-    if (remaining > 0) {
-        return { ok: false, reason: 'cooldown', approvedToday, remainingMs: remaining };
-    }
-
-    return { ok: true, reason: 'ok', approvedToday };
+    
+    return { ok: false, reason: 'no_tokens_or_tasks', approvedToday, tokens: appState.xpRollTokens };
 }
 
 function pickWeightedPrize() {
@@ -924,19 +916,22 @@ function updateSpinButton() {
     if (!btn) return;
     const status = canSpinNow();
     btn.disabled = !status.ok;
-    if (!status.ok) {
-        if (status.reason === 'need_tasks') {
-            btn.title = `POINT ROLL: საჭიროა მინიმუმ 3 დადასტურებული დავალება დღეს (ახლა: ${status.approvedToday})`;
-        } else if (status.reason === 'cooldown') {
-            const mins = Math.ceil((status.remainingMs || 0) / 60000);
-            btn.title = `POINT ROLL: დარჩენილია ${mins} წუთი`;
+    
+    if (status.ok) {
+        if (status.reason === 'token') {
+            btn.title = `POINT ROLL: ${status.tokens} токенов доступно`;
+            btn.innerHTML = `<span class="x2-icon">🎡</span><span class="x2-text">POINT ROLL (${status.tokens})</span>`;
+        } else {
+            btn.title = 'POINT ROLL: Доступно по заданиям';
+            btn.innerHTML = `<span class="x2-icon">🎡</span><span class="x2-text">POINT ROLL</span>`;
         }
-        btn.style.opacity = '0.6';
-        btn.style.cursor = 'not-allowed';
-    } else {
-        btn.title = 'POINT ROLL: დააჭირეთ ბორბლის შესატრიალებლად';
         btn.style.opacity = '1';
         btn.style.cursor = 'pointer';
+    } else {
+        btn.title = `POINT ROLL: Нет токенов. Нужно 3 задания в день (${status.approvedToday}/3)`;
+        btn.innerHTML = `<span class="x2-icon">🎡</span><span class="x2-text">POINT ROLL (0)</span>`;
+        btn.style.opacity = '0.6';
+        btn.style.cursor = 'not-allowed';
     }
 }
 
@@ -945,19 +940,22 @@ function updateXpSpinButton() {
     if (!btn) return;
     const status = canXpSpinNow();
     btn.disabled = !status.ok;
-    if (!status.ok) {
-        if (status.reason === 'need_tasks') {
-            btn.title = `XP ROLL: საჭიროა მინიმუმ ${status.required} დადასტურებული დავალება დღეს (ახლა: ${status.approvedToday})`;
-        } else if (status.reason === 'cooldown') {
-            const mins = Math.ceil((status.remainingMs || 0) / 60000);
-            btn.title = `XP ROLL: დარჩენილია ${mins} წუთი`;
+    
+    if (status.ok) {
+        if (status.reason === 'token') {
+            btn.title = `XP ROLL: ${status.tokens} токенов доступно`;
+            btn.innerHTML = `<span class="x2-icon">🎯</span><span class="x2-text">XP ROLL (${status.tokens})</span>`;
+        } else {
+            btn.title = 'XP ROLL: Доступно по заданиям';
+            btn.innerHTML = `<span class="x2-icon">🎯</span><span class="x2-text">XP ROLL</span>`;
         }
-        btn.style.opacity = '0.6';
-        btn.style.cursor = 'not-allowed';
-    } else {
-        btn.title = 'XP ROLL: დააჭირეთ ბორბლის შესატრიალებლად';
         btn.style.opacity = '1';
         btn.style.cursor = 'pointer';
+    } else {
+        btn.title = `XP ROLL: Нет токенов. Нужно 5 заданий в день (${status.approvedToday}/5)`;
+        btn.innerHTML = `<span class="x2-icon">🎯</span><span class="x2-text">XP ROLL (0)</span>`;
+        btn.style.opacity = '0.6';
+        btn.style.cursor = 'not-allowed';
     }
 }
 
@@ -1069,10 +1067,8 @@ function openSpinModal() {
         startBtn.addEventListener('click', async () => {
             const status = canSpinNow();
             if (!status.ok) {
-                if (status.reason === 'need_tasks') {
-                    showNotification('საჭიროა მინიმუმ 3 დავალება დღეს', 'error');
-                } else {
-                    showNotification('ბორბალი ჯერ არ არის ხელმისაწვდომი', 'error');
+                if (status.reason === 'no_tokens_or_tasks') {
+                    showNotification(`POINT ROLL: Нет токенов. Нужно 3 задания в день (${status.approvedToday}/3)`, 'error');
                 }
                 return;
             }
@@ -1107,16 +1103,17 @@ function openSpinModal() {
                 } else {
                     playSfx('win');
 
+                    // Добавляем очки с проверкой
                     if (prize.points && prize.points > 0) {
-                        console.log('კოლესო ფორტუნა: დაემატა', prize.points, 'ქულა');
+                        console.log('Колесо фортуны: начисляем', prize.points, 'очков');
                         appState.totalPoints = parseFloat(appState.totalPoints) || 0;
                         appState.totalPoints += prize.points;
-                        console.log('ახალი ბალანსი:', appState.totalPoints);
+                        console.log('Новый баланс:', appState.totalPoints);
                     } else if (prize.points < 0) {
-                        console.log('კოლესო ფორტუნა: მოხსნა', Math.abs(prize.points), 'ქულა');
+                        console.log('Колесо фортуны: вычитаем', Math.abs(prize.points), 'очков');
                         appState.totalPoints = parseFloat(appState.totalPoints) || 0;
-                        appState.totalPoints += prize.points; // prize.points უკვე უარყოფითია
-                        console.log('ახალი ბალანსი:', appState.totalPoints);
+                        appState.totalPoints += prize.points; // prize.points уже отрицательный
+                        console.log('Новый баланс:', appState.totalPoints);
                     }
 
                     if (prize.xp > 0) {
@@ -1131,6 +1128,13 @@ function openSpinModal() {
                     });
 
                     appState.lastSpinAt = new Date().toISOString();
+                    
+                    // Списываем токен если использовался
+                    if (status.reason === 'token') {
+                        appState.pointRollTokens--;
+                        console.log('POINT ROLL: списан токен, осталось:', appState.pointRollTokens);
+                    }
+                    
                     updatePointsDisplay();
                     updateSpinButton();
                     await saveToSupabase();
@@ -1256,10 +1260,8 @@ function openXpSpinModal() {
         startBtn.addEventListener('click', async () => {
             const status = canXpSpinNow();
             if (!status.ok) {
-                if (status.reason === 'need_tasks') {
-                    showNotification(`XP ROLL: საჭიროა მინიმუმ ${status.required} დადასტურებული დავალება დღეს`, 'error');
-                } else if (status.reason === 'cooldown') {
-                    showNotification('XP ROLL: ჯერ არ არის ხელმისაწვდომი', 'error');
+                if (status.reason === 'no_tokens_or_tasks') {
+                    showNotification(`XP ROLL: Нет токенов. Нужно 5 заданий в день (${status.approvedToday}/5)`, 'error');
                 }
                 return;
             }
@@ -1280,6 +1282,7 @@ function openXpSpinModal() {
 
             const start = performance.now();
             const duration = 2600;
+            const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
 
             const animate = async (ts) => {
                 const t = Math.min(1, (ts - start) / duration);
@@ -1306,6 +1309,13 @@ function openXpSpinModal() {
                     });
 
                     appState.lastXpSpinAt = new Date().toISOString();
+                    
+                    // Списываем токен если использовался
+                    if (status.reason === 'token') {
+                        appState.xpRollTokens--;
+                        console.log('XP ROLL: списан токен, осталось:', appState.xpRollTokens);
+                    }
+                    
                     updatePointsDisplay();
                     updateXPDisplay();
                     updateXpSpinButton();
@@ -3583,7 +3593,11 @@ async function saveToSupabase() {
             levelIcon: appState.levelIcon || '',
             userTitleId: appState.userTitleId || '',
             lastSpinAt: appState.lastSpinAt || null,
-            lastXpSpinAt: appState.lastXpSpinAt || null
+            lastXpSpinAt: appState.lastXpSpinAt || null,
+            pointRollTokens: appState.pointRollTokens || 0,
+            xpRollTokens: appState.xpRollTokens || 0,
+            lastPointTokenDate: appState.lastPointTokenDate || null,
+            lastXpTokenDate: appState.lastXpTokenDate || null
         },
         purchase_history: appState.purchaseHistory
     };
@@ -3667,6 +3681,10 @@ async function loadFromSupabase() {
             appState.activeDiscount = data.settings.activeDiscount || null;
             appState.lastSpinAt = data.settings.lastSpinAt || null;
             appState.lastXpSpinAt = data.settings.lastXpSpinAt || null;
+            appState.pointRollTokens = data.settings.pointRollTokens || 0;
+            appState.xpRollTokens = data.settings.xpRollTokens || 0;
+            appState.lastPointTokenDate = data.settings.lastPointTokenDate || null;
+            appState.lastXpTokenDate = data.settings.lastXpTokenDate || null;
         }
         
         console.log('Данные загружены из Supabase');
@@ -4194,6 +4212,7 @@ function renderAll() {
     updateXPDisplay(); // Обновляем RPG-статистику включая титулы
     updateSpinButton();
     updateXpSpinButton();
+    checkAndAwardTokens(); // Проверяем и выдаем токены за задания
     renderDailyTasks();
     renderHistory();
     renderShop();
@@ -4545,6 +4564,53 @@ function isTaskCompleted(task) {
     }
     
     return false;
+}
+
+// Функции для управления токенами колес
+function addSpinTokens(userId, pointTokens = 0, xpTokens = 0) {
+    // Эта функция может быть вызвана из админ-панели
+    if (pointTokens > 0) {
+        appState.pointRollTokens += pointTokens;
+        showNotification(`Выдано ${pointTokens} токенов POINT ROLL`, 'success');
+    }
+    if (xpTokens > 0) {
+        appState.xpRollTokens += xpTokens;
+        showNotification(`Выдано ${xpTokens} токенов XP ROLL`, 'success');
+    }
+    updateSpinButton();
+    updateXpSpinButton();
+    saveToSupabase();
+}
+
+// Функция для проверки и выдачи токенов за задания
+function checkAndAwardTokens() {
+    const approvedToday = countApprovedTasksToday();
+    const today = new Date().toDateString();
+    
+    // POINT ROLL: 1 токен за 3 задания (1 раз в день)
+    if (approvedToday >= 3) {
+        const lastAwarded = appState.lastPointTokenDate;
+        if (!lastAwarded || new Date(lastAwarded).toDateString() !== today) {
+            appState.pointRollTokens += 1;
+            appState.lastPointTokenDate = new Date().toISOString();
+            showNotification('Получен 1 токен POINT ROLL за 3 задания!', 'success');
+            console.log('POINT ROLL: выдан токен, всего:', appState.pointRollTokens);
+        }
+    }
+    
+    // XP ROLL: 1 токен за 5 заданий (1 раз в день)
+    if (approvedToday >= 5) {
+        const lastAwarded = appState.lastXpTokenDate;
+        if (!lastAwarded || new Date(lastAwarded).toDateString() !== today) {
+            appState.xpRollTokens += 1;
+            appState.lastXpTokenDate = new Date().toISOString();
+            showNotification('Получен 1 токен XP ROLL за 5 заданий!', 'success');
+            console.log('XP ROLL: выдан токен, всего:', appState.xpRollTokens);
+        }
+    }
+    
+    updateSpinButton();
+    updateXpSpinButton();
 }
 
 // Функция для проверки доступности ежедневной скидки
@@ -5188,9 +5254,11 @@ async function initApp() {
             if (spinBtn.disabled) {
                 const status = canSpinNow();
                 if (status.reason === 'need_tasks') {
-                    showNotification(`POINT ROLL: საჭიროა მინიმუმ 3 დადასტურებული დავალება დღეს`, 'error');
+                    showNotification(`POINT ROLL: საჭიროა მინიმუმ 3 დადასტურებული დავალება დღეს (ახლა: ${status.approvedToday})`, 'error');
                 } else if (status.reason === 'cooldown') {
-                    showNotification('POINT ROLL: ჯერ არ არის ხელმისაწვდომი', 'error');
+                    const hours = Math.floor((status.remainingMs || 0) / (1000 * 60 * 60));
+                    const minutes = Math.floor(((status.remainingMs || 0) % (1000 * 60 * 60)) / (1000 * 60));
+                    showNotification(`POINT ROLL: დარჩენილია ${hours}სთ ${minutes}წთ`, 'error');
                 }
                 return;
             }
@@ -5205,9 +5273,11 @@ async function initApp() {
             if (xpSpinBtn.disabled) {
                 const status = canXpSpinNow();
                 if (status.reason === 'need_tasks') {
-                    showNotification(`XP ROLL: საჭიროა მინიმუმ ${status.required} დადასტურებული დავალება დღეს`, 'error');
+                    showNotification(`XP ROLL: საჭიროა მინიმუმ ${status.required} დადასტურებული დავალება დღეს (ახლა: ${status.approvedToday})`, 'error');
                 } else if (status.reason === 'cooldown') {
-                    showNotification('XP ROLL: ჯერ არ არის ხელმისაწვდომი', 'error');
+                    const hours = Math.floor((status.remainingMs || 0) / (1000 * 60 * 60));
+                    const minutes = Math.floor(((status.remainingMs || 0) % (1000 * 60 * 60)) / (1000 * 60));
+                    showNotification(`XP ROLL: დარჩენილია ${hours}სთ ${minutes}წთ`, 'error');
                 }
                 return;
             }
@@ -5227,11 +5297,17 @@ function renderAdminPanel() {
     const prevRewardXp = document.getElementById('adminRewardXp');
     const prevRewardDesc = document.getElementById('adminRewardDesc');
     const prevSetBalance = document.getElementById('adminSetBalance');
+    const prevTokensUserId = document.getElementById('adminTokensUserId');
+    const prevPointTokens = document.getElementById('adminPointTokens');
+    const prevXpTokens = document.getElementById('adminXpTokens');
     if (prevRewardUserId) adminFormDraft.rewardUserId = prevRewardUserId.value;
     if (prevRewardPoints) adminFormDraft.rewardPoints = prevRewardPoints.value;
     if (prevRewardXp) adminFormDraft.rewardXp = prevRewardXp.value;
     if (prevRewardDesc) adminFormDraft.rewardDesc = prevRewardDesc.value;
     if (prevSetBalance) adminFormDraft.setBalance = prevSetBalance.value;
+    if (prevTokensUserId) adminFormDraft.tokensUserId = prevTokensUserId.value;
+    if (prevPointTokens) adminFormDraft.pointTokens = prevPointTokens.value;
+    if (prevXpTokens) adminFormDraft.xpTokens = prevXpTokens.value;
 
     if (!isAdminUser) {
         adminContent.innerHTML = '<div style="text-align:center; padding:20px;"><p>Нет прав админа</p></div>';
@@ -5283,6 +5359,23 @@ function renderAdminPanel() {
                 <input id="adminSetBalance" type="number" placeholder="Новый баланс" style="padding:10px; border:1px solid #ddd; border-radius:10px;" />
                 <button id="adminSetBalanceBtn" style="padding: 10px 20px; background: #764ba2; color: white; border: none; border-radius: 10px; cursor: pointer;">
                     Установить баланс
+                </button>
+            </div>
+
+            <div style="height: 1px; background: rgba(0,0,0,0.08); margin: 18px 0;"></div>
+
+            <div style="max-width: 520px; margin: 0 auto; display:flex; flex-direction:column; gap:10px;">
+                <h3 style="margin:0; text-align:center;">Токены круток</h3>
+                <input id="adminTokensUserId" placeholder="user_id или ник получателя" style="padding:10px; border:1px solid #ddd; border-radius:10px;" />
+                <div style="display:flex; gap:10px;">
+                    <input id="adminPointTokens" type="number" placeholder="POINT ROLL токены" min="0" style="flex:1; padding:10px; border:1px solid #ddd; border-radius:10px;" />
+                    <input id="adminXpTokens" type="number" placeholder="XP ROLL токены" min="0" style="flex:1; padding:10px; border:1px solid #ddd; border-radius:10px;" />
+                </div>
+                <button id="adminGrantTokensBtn" style="padding: 10px 20px; background: #28a745; color: white; border: none; border-radius: 10px; cursor: pointer;">
+                    Выдать токены
+                </button>
+                <button id="adminMyIdTokensBtn" style="padding: 8px 16px; background: #6c757d; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 13px;">
+                    Мой ID
                 </button>
             </div>
 
@@ -5432,6 +5525,216 @@ function renderAdminPanel() {
         });
     }
 
+    // Обработчик для выдачи токенов
+    const tokensUserIdEl = document.getElementById('adminTokensUserId');
+    const pointTokensEl = document.getElementById('adminPointTokens');
+    const xpTokensEl = document.getElementById('adminXpTokens');
+    const grantTokensBtn = document.getElementById('adminGrantTokensBtn');
+
+    // Restore draft values for tokens
+    if (tokensUserIdEl) tokensUserIdEl.value = adminFormDraft.tokensUserId || '';
+    if (pointTokensEl) pointTokensEl.value = adminFormDraft.pointTokens || '';
+    if (xpTokensEl) xpTokensEl.value = adminFormDraft.xpTokens || '';
+
+    bindDraft(tokensUserIdEl, 'tokensUserId');
+    bindDraft(pointTokensEl, 'pointTokens');
+    bindDraft(xpTokensEl, 'xpTokens');
+
+    if (grantTokensBtn) {
+        grantTokensBtn.addEventListener('click', async () => {
+            grantTokensBtn.disabled = true;
+            const prevText = grantTokensBtn.textContent;
+            grantTokensBtn.textContent = 'Отправляю…';
+            await new Promise((r) => requestAnimationFrame(() => r()));
+            try {
+                const targetUserId = (tokensUserIdEl?.value || '').trim();
+                const pointTokens = parseInt(pointTokensEl?.value || '0');
+                const xpTokens = parseInt(xpTokensEl?.value || '0');
+
+                if (!targetUserId) {
+                    showNotification('Введите user_id получателя', 'error');
+                    return;
+                }
+
+                if (isNaN(pointTokens) || isNaN(xpTokens) || pointTokens < 0 || xpTokens < 0) {
+                    showNotification('Некорректные значения токенов', 'error');
+                    return;
+                }
+
+                if (pointTokens === 0 && xpTokens === 0) {
+                    showNotification('Укажите количество токенов', 'error');
+                    return;
+                }
+
+                // Для простоты используем прямое обновление через таблицу user_data
+                // В реальном проекте лучше создать отдельную RPC функцию
+                
+                // Сначала пробуем найти как UUID, потом как ник
+                let userData = null;
+                let fetchError = null;
+                
+                console.log('Ищем пользователя:', targetUserId);
+                
+                // Проверяем если введен UUID (формат xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)
+                if (targetUserId.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)) {
+                    // Ищем по user_id
+                    console.log('Ищем по UUID:', targetUserId);
+                    const result = await window.sb
+                        .from('user_data')
+                        .select('settings')
+                        .eq('user_id', targetUserId);
+                    userData = result.data;
+                    fetchError = result.error;
+                    console.log('Результат поиска по UUID:', userData, fetchError);
+                } else {
+                    // Ищем по нику в таблице пользователей
+                    console.log('Ищем по нику:', targetUserId);
+                    const { data: usersData, error: usersError } = await window.sb
+                        .from('users')
+                        .select('user_id')
+                        .eq('alias', targetUserId)
+                        .single();
+                    
+                    console.log('Результат поиска по нику:', usersData, usersError);
+                    
+                    if (usersError || !usersData) {
+                        showNotification('Пользователь с таким ником не найден', 'error');
+                        return;
+                    }
+                    
+                    // Теперь ищем по найденному user_id
+                    console.log('Найден user_id:', usersData.user_id, 'ищем в user_data');
+                    const result = await window.sb
+                        .from('user_data')
+                        .select('settings')
+                        .eq('user_id', usersData.user_id);
+                    userData = result.data;
+                    fetchError = result.error;
+                    console.log('Результат поиска по user_id:', userData, fetchError);
+                }
+
+                if (fetchError) {
+                    console.error('Ошибка получения данных пользователя:', fetchError);
+                    showNotification('Ошибка при поиске пользователя', 'error');
+                    return;
+                }
+
+                if (!userData || userData.length === 0) {
+                    // Пользователь не найден в user_data, используем RPC для создания записи и выдачи токенов
+                    console.log('Пользователь не найден в user_data, используем RPC...');
+                    
+                    // Сначала создаем запись через grant_pending_reward с 0 очков и XP
+                    const { error: createError } = await window.sb.rpc('grant_pending_reward', {
+                        target_user_id_param: targetUserId,
+                        points_param: 0,
+                        xp_param: 0,
+                        description_param: 'Создание записи для токенов'
+                    });
+                    
+                    if (createError) {
+                        console.error('Ошибка создания записи через RPC:', createError);
+                        showNotification('Ошибка при создании записи пользователя: ' + createError.message, 'error');
+                        return;
+                    }
+                    
+                    console.log('Запись создана через RPC, теперь добавляем токены...');
+                    
+                    // Теперь обновляем токены
+                    const { error: updateError } = await window.sb
+                        .from('user_data')
+                        .update({
+                            settings: {
+                                pointRollTokens: pointTokens,
+                                xpRollTokens: xpTokens,
+                                lastPointTokenDate: null,
+                                lastXpTokenDate: null
+                            }
+                        })
+                        .eq('user_id', targetUserId);
+                    
+                    if (updateError) {
+                        console.error('Ошибка обновления токенов:', updateError);
+                        showNotification('Ошибка при обновлении токенов: ' + updateError.message, 'error');
+                        return;
+                    }
+                    
+                    console.log('Токены успешно добавлены');
+                    showNotification(`Выдано токенов: POINT ROLL ${pointTokens}, XP ROLL ${xpTokens}`, 'success');
+                    
+                    // Очищаем форму
+                    if (tokensUserIdEl) tokensUserIdEl.value = '';
+                    if (pointTokensEl) pointTokensEl.value = '';
+                    if (xpTokensEl) xpTokensEl.value = '';
+                    
+                    // Обновляем черновик
+                    adminFormDraft.tokensUserId = '';
+                    adminFormDraft.pointTokens = '';
+                    adminFormDraft.xpTokens = '';
+                    
+                    return;
+                }
+
+                const settings = userData[0].settings || {};
+                const currentPointTokens = settings.pointRollTokens || 0;
+                const currentXpTokens = settings.xpRollTokens || 0;
+
+                console.log('Текущие токены:', { currentPointTokens, currentXpTokens });
+                console.log('Добавляем токены:', { pointTokens, xpTokens });
+
+                const { error: updateError } = await window.sb
+                    .from('user_data')
+                    .update({
+                        settings: {
+                            ...settings,
+                            pointRollTokens: currentPointTokens + pointTokens,
+                            xpRollTokens: currentXpTokens + xpTokens
+                        }
+                    })
+                    .eq('user_id', targetUserId);
+
+                console.log('Результат обновления:', updateError);
+
+                if (updateError) {
+                    console.error('Ошибка обновления токенов:', updateError);
+                    showNotification('Ошибка при обновлении токенов: ' + updateError.message, 'error');
+                    return;
+                }
+
+                showNotification(`Выдано токенов: POINT ROLL ${pointTokens}, XP ROLL ${xpTokens}`, 'success');
+                
+                // Очищаем форму
+                if (tokensUserIdEl) tokensUserIdEl.value = '';
+                if (pointTokensEl) pointTokensEl.value = '';
+                if (xpTokensEl) xpTokensEl.value = '';
+                
+                // Обновляем черновик
+                adminFormDraft.tokensUserId = '';
+                adminFormDraft.pointTokens = '';
+                adminFormDraft.xpTokens = '';
+
+            } finally {
+                grantTokensBtn.disabled = false;
+                grantTokensBtn.textContent = prevText;
+            }
+        });
+    }
+
+    // Обработчик для кнопки "Мой ID" в токенах
+    const myIdTokensBtn = document.getElementById('adminMyIdTokensBtn');
+    if (myIdTokensBtn) {
+        myIdTokensBtn.addEventListener('click', async () => {
+            const { data: { session }, error } = await window.sb.auth.getSession();
+            if (error || !session?.user?.id) {
+                showNotification('Ошибка получения ID', 'error');
+                return;
+            }
+            const uid = session.user.id;
+            const input = document.getElementById('adminTokensUserId');
+            if (input) input.value = uid;
+            showNotification('user_id подставлен в форму токенов', 'success');
+        });
+    }
+
     const tableEl = document.getElementById('adminUsersTable');
     const hintEl = document.getElementById('adminUsersHint');
 
@@ -5482,10 +5785,20 @@ function renderAdminPanel() {
         tableEl.querySelectorAll('.admin-pick-user').forEach((btn) => {
             btn.addEventListener('click', () => {
                 const uid = btn.getAttribute('data-user-id');
-                const input = document.getElementById('adminRewardUserId');
-                if (input) input.value = uid;
+                const rewardInput = document.getElementById('adminRewardUserId');
+                const tokensInput = document.getElementById('adminTokensUserId');
+                
+                if (rewardInput) {
+                    rewardInput.value = uid;
+                    adminFormDraft.rewardUserId = uid;
+                }
+                if (tokensInput) {
+                    tokensInput.value = uid;
+                    adminFormDraft.tokensUserId = uid;
+                }
+                
                 adminSelectedUserId = uid;
-                showNotification('user_id подставлен в форму награды', 'success');
+                showNotification('user_id подставлен в формы награды и токенов', 'success');
                 renderAdminPanel();
             });
         });
