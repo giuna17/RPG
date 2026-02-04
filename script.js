@@ -2230,10 +2230,18 @@ function getXPForLevel(targetLevel) {
      if (appState.level < 1) appState.level = 1;
      if (appState.totalXP < 0) appState.totalXP = 0;
 
-     // Если из базы пришел totalXP как накопительный, разложим его по уровням.
+     // Проверяем не превышает ли ХП требуемый для текущего уровня
+     // Если превышает - повышаем уровень и сбрасываем ХП в 0
+     let levelUps = 0;
      while (appState.totalXP >= getXPForLevel(appState.level)) {
-         appState.totalXP -= getXPForLevel(appState.level);
+         appState.totalXP = 0; // Сбрасываем ХП в 0 для нового уровня
          appState.level += 1;
+         levelUps++;
+         console.log(`🎉 LEVEL UP! Новый уровень: ${appState.level}, ХП сброшены в 0`);
+     }
+     
+     if (levelUps > 0) {
+         console.log(`🎉 Всего повышений уровня: ${levelUps}`);
      }
  }
 
