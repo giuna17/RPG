@@ -137,7 +137,10 @@ header h1 i {
     width: auto;
     height: auto;
     align-self: stretch;
-    min-width: 64px;
+    min-width: 80px;
+    min-height: 80px;
+    max-width: 80px;
+    max-height: 80px;
     padding: 0;
     border-radius: 14px;
     border: 2px dashed rgba(255, 255, 255, 0.65);
@@ -150,6 +153,8 @@ header h1 i {
     border-style: solid;
     border-color: rgba(255, 255, 255, 0.35);
     overflow: hidden;
+    width: 80px;
+    height: 80px;
 }
 
 .level-avatar.has-image img {
@@ -157,6 +162,9 @@ header h1 i {
     height: 100%;
     display: block;
     object-fit: cover;
+    image-rendering: -webkit-optimize-contrast;
+    image-rendering: crisp-edges;
+    image-rendering: pixelated;
 }
 
 .level-avatar.is-empty:hover {

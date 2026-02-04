@@ -122,7 +122,7 @@ function startBackgroundUpdates() {
             
             if (newPointTokens > prevPointTokens || newXpTokens > prevXpTokens) {
                 console.log('Обнаружены новые токены! POINT:', prevPointTokens, '->', newPointTokens, 'XP:', prevXpTokens, '->', newXpTokens);
-                showNotification(`Получены токены: POINT ROLL +${newPointTokens - prevPointTokens}, XP ROLL +${newXpTokens - prevXpTokens}`, 'success');
+                // Убрали уведомление о токенах
             }
             
             // Восстанавливаем значения форм
@@ -2180,10 +2180,11 @@ async function setUserAlias(targetUserId, alias) {
 
 // ТОВАРЫ МАГАЗИНА С ЛИМИТАМИ
 const shopItems = [
-    { id: 'vr', name: '🥽 VR 20 წთ', price: 20, limit: '10/day', type: 'daily', max: 10, minLevel: 1, oneTime: false },
     { id: 'vr_hour', name: '🥽 VR 2 სთ', price: 50, limit: '3/day', type: 'daily', max: 3, minLevel: 1, oneTime: false },
     { id: 'movie', name: '🎬 ფილმი ერთად', price: 15, limit: '2/week', type: 'weekly', max: 2, minLevel: 1, oneTime: false },
-    { id: 'new_game', name: '🎮 ახალი თამაში', price: 20, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
+    { id: 'new_game', name: '🎮 ახალი თამაში', price: 5, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
+    { id: 'point_roll_token', name: 'POINT ROLL TOKEN', price: 25, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: false, tokenType: 'point' },
+    { id: 'xp_roll_token', name: 'XP ROLL TOKEN', price: 25, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: false, tokenType: 'xp' },
     { id: 'red_bull', name: '🧃 RED "BELL"', price: 20, limit: '1/day', type: 'daily', max: 1, minLevel: 1, oneTime: false },
     { id: 'money_temu', name: '🛍️ 5 GEL Temu-ზე', price: 50, limit: '1/week', type: 'weekly', max: 1, minLevel: 1, oneTime: false },
     { id: 'silent_agreement', name: '🤫 ჩუმი თანხმობა', description: 'ნებისმიერი კამათის მოგება მომდევნო 10 საათში — მე უბრალოდ ვაღიარებ შენს სიმართლეს, განხილვის გარეშე.', price: 80, limit: 'unlimited', type: 'none', minLevel: 1, oneTime: true },
@@ -2702,32 +2703,38 @@ async function fileToResizedDataUrl(file) {
         reader.onerror = () => reject(reader.error || new Error('File read error'));
         reader.readAsDataURL(file);
     });
- 
+
     const img = await new Promise((resolve, reject) => {
         const i = new Image();
         i.onload = () => resolve(i);
         i.onerror = () => reject(new Error('Image load error'));
         i.src = dataUrl;
     });
- 
-    const maxSize = 64;
+
+    // Увеличиваем размер до 200px для лучшего качества
+    const maxSize = 200;
     const w = img.naturalWidth || img.width || maxSize;
     const h = img.naturalHeight || img.height || maxSize;
     const scale = Math.min(1, maxSize / Math.max(w, h));
     const outW = Math.max(1, Math.round(w * scale));
     const outH = Math.max(1, Math.round(h * scale));
- 
+
     const canvas = document.createElement('canvas');
     canvas.width = outW;
     canvas.height = outH;
     const ctx = canvas.getContext('2d');
+    
+    // Включаем сглаживание для лучшего качества
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.clearRect(0, 0, outW, outH);
     ctx.drawImage(img, 0, 0, outW, outH);
- 
+
     try {
-        return canvas.toDataURL('image/webp', 0.85);
+        // Используем более высокое качество
+        return canvas.toDataURL('image/webp', 0.95);
     } catch (e) {
-        return canvas.toDataURL('image/jpeg', 0.85);
+        return canvas.toDataURL('image/jpeg', 0.95);
     }
 }
  
@@ -3688,6 +3695,10 @@ async function saveToSupabase() {
         pointRollTokens: appState.pointRollTokens,
         xpRollTokens: appState.xpRollTokens
     });
+    console.log('Токены в userData.settings перед отправкой:', {
+        pointRollTokens: userData.settings.pointRollTokens,
+        xpRollTokens: userData.settings.xpRollTokens
+    });
 
     const { data, error } = await window.sb
         .from('user_data')
@@ -3699,12 +3710,20 @@ async function saveToSupabase() {
         .select();
 
     if (error) {
-        console.error('Ошибка сохранения:', error);
-        showNotification('შენახვის შეცდომა', 'error');
-    } else {
-        console.log('Данные успешно сохранены в Supabase');
-        // НЕ вызываем loadFromSupabase после сохранения!
+        console.error('Ошибка сохранения в Supabase:', error);
+        throw error;
     }
+
+    console.log('Результат сохранения в Supabase:', data);
+    if (data && data[0] && data[0].settings) {
+        console.log('Токены в базе после сохранения:', {
+            pointRollTokens: data[0].settings.pointRollTokens,
+            xpRollTokens: data[0].settings.xpRollTokens
+        });
+    }
+
+    console.log('Данные успешно сохранены в Supabase');
+    // НЕ вызываем loadFromSupabase после сохранения!
 }
 
 // Загрузка из облака
@@ -4684,7 +4703,7 @@ function checkAndAwardTokens() {
         if (!lastAwarded || new Date(lastAwarded).toDateString() !== today) {
             appState.pointRollTokens += 1;
             appState.lastPointTokenDate = new Date().toISOString();
-            showNotification('Получен 1 токен POINT ROLL за 3 задания!', 'success');
+            // Убрали уведомление о токене
             console.log('POINT ROLL: выдан токен, всего:', appState.pointRollTokens);
         }
     }
@@ -4695,7 +4714,7 @@ function checkAndAwardTokens() {
         if (!lastAwarded || new Date(lastAwarded).toDateString() !== today) {
             appState.xpRollTokens += 1;
             appState.lastXpTokenDate = new Date().toISOString();
-            showNotification('Получен 1 токен XP ROLL за 5 заданий!', 'success');
+            // Убрали уведомление о токене
             console.log('XP ROLL: выдан токен, всего:', appState.xpRollTokens);
         }
     }
@@ -4706,6 +4725,11 @@ function checkAndAwardTokens() {
 
 // Функция для проверки доступности ежедневной скидки
 function isDailyDiscountAvailable() {
+    // Если есть активная скидка - нельзя получить новую
+    if (appState.activeDiscount && Date.now() < appState.activeDiscount.expiresAt) {
+        return false;
+    }
+    
     if (!appState.lastDiscountDate) return true;
     const lastDate = new Date(appState.lastDiscountDate);
     const today = new Date();
@@ -4751,8 +4775,105 @@ function claimDailyDiscount() {
     // Показываем уведомление
     showNotification(`🎉 Получена скидка ${discountPercent}% на ${randomItem.name}!`, 'success');
     
+    // Показываем информацию о скидке на экран
+    showDiscountInfo(randomItem, discountPercent);
+    
     // Сохраняем в Supabase
     saveToSupabase();
+}
+
+// Показать информацию о скидке на экран
+function showDiscountInfo(item, discountPercent) {
+    // Создаем элемент для отображения скидки
+    const discountInfo = document.createElement('div');
+    discountInfo.className = 'discount-info';
+    discountInfo.innerHTML = `
+        <div class="discount-banner">
+            <span class="discount-icon">🎉</span>
+            <span class="discount-text">СКИДКА ${discountPercent}%</span>
+            <span class="discount-item">${item.name}</span>
+            <span class="discount-close" onclick="this.parentElement.parentElement.remove()">×</span>
+        </div>
+    `;
+    
+    // Добавляем стили если их нет
+    if (!document.getElementById('discount-styles')) {
+        const styles = document.createElement('style');
+        styles.id = 'discount-styles';
+        styles.textContent = `
+            .discount-info {
+                position: fixed;
+                top: 80px;
+                right: 20px;
+                z-index: 1000;
+                animation: slideIn 0.5s ease-out;
+            }
+            
+            .discount-banner {
+                background: linear-gradient(135deg, #ff6b6b, #ee5a24);
+                color: white;
+                padding: 15px 20px;
+                border-radius: 12px;
+                box-shadow: 0 4px 20px rgba(238, 90, 36, 0.4);
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                font-weight: bold;
+                max-width: 300px;
+                position: relative;
+            }
+            
+            .discount-icon {
+                font-size: 24px;
+            }
+            
+            .discount-text {
+                font-size: 18px;
+                text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+            }
+            
+            .discount-item {
+                font-size: 14px;
+                opacity: 0.9;
+            }
+            
+            .discount-close {
+                position: absolute;
+                top: 5px;
+                right: 10px;
+                cursor: pointer;
+                font-size: 20px;
+                opacity: 0.8;
+                transition: opacity 0.3s;
+            }
+            
+            .discount-close:hover {
+                opacity: 1;
+            }
+            
+            @keyframes slideIn {
+                from {
+                    transform: translateX(100%);
+                    opacity: 0;
+                }
+                to {
+                    transform: translateX(0);
+                    opacity: 1;
+                }
+            }
+        `;
+        document.head.appendChild(styles);
+    }
+    
+    // Добавляем на страницу
+    document.body.appendChild(discountInfo);
+    
+    // Автоматически убираем через 10 секунд
+    setTimeout(() => {
+        if (discountInfo.parentElement) {
+            discountInfo.remove();
+        }
+    }, 10000);
 }
 
 // Функция для проверки, куплен ли товар
@@ -5070,7 +5191,20 @@ async function confirmPurchase() {
     console.log('Добавлена запись в историю:', historyEntry);
     console.log('Вся история после добавления:', appState.history);
     
-    // 4. Обновляем интерфейс
+    // 4. Обрабатываем токены если это товар с токенами
+    if (item.tokenType) {
+        if (item.tokenType === 'point') {
+            appState.pointRollTokens += 1;
+            console.log('POINT ROLL TOKEN куплен, всего:', appState.pointRollTokens);
+        } else if (item.tokenType === 'xp') {
+            appState.xpRollTokens += 1;
+            console.log('XP ROLL TOKEN куплен, всего:', appState.xpRollTokens);
+        }
+        updateSpinButton();
+        updateXpSpinButton();
+    }
+    
+    // 5. Обновляем интерфейс
     console.log('Обновляем интерфейс...');
     updatePointsDisplay();
     renderShop();
@@ -5269,8 +5403,14 @@ async function initApp() {
     // Очищаем истёкшую скидку после загрузки
     if (appState.activeDiscount && Date.now() > appState.activeDiscount.expiresAt) {
         appState.activeDiscount = null;
+        renderShop();
+    } else if (appState.activeDiscount) {
+        // Показываем информацию о активной скидке при загрузке
+        const discountItem = shopItems.find(item => item.id === appState.activeDiscount.itemId);
+        if (discountItem) {
+            showDiscountInfo(discountItem, appState.activeDiscount.percent);
+        }
     }
-    
     // НЕ генерируем бонус автоматически - только по кнопке!
     console.log('=== Данные загружены, бонус будет генерироваться по кнопке ===');
     
