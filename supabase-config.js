@@ -1,5 +1,5 @@
-const SUPABASE_URL = 'https://zewxhsvqefmkcdasverx.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpld3hoc3ZxZWZta2NkYXN2ZXJ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjkxOTk3MjAsImV4cCI6MjA4NDc3NTcyMH0.i45eUhSmAgFqckq-8GQVWzIgAkCOfxjvGKvwuH3jsYM';
+const SUPABASE_URL = 'https://mvksgcwmucbyivjxbueb.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12a3NnY3dtdWNieWl2anhidWViIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAzMzcxMzAsImV4cCI6MjA4NTkxMzEzMH0.L488W5Y1ZvFQgG2OvKMLZbIM_X6dqzJtgDdlZbK6ElA';
 
 // Создаем клиент под именем sb, чтобы не мешать глобальному supabase
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);

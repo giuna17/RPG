@@ -1,0 +1,312 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.giuna17.duoquestrpg"
+4    android:versionCode="1"
+5    android:versionName="1.0" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="21"
+9        android:targetSdkVersion="34" />
+10
+11    <uses-permission android:name="android.permission.INTERNET" />
+11-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:5:5-67
+11-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:5:22-64
+12    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+12-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:6:5-77
+12-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:6:22-74
+13    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+13-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:22:5-79
+13-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:22:22-76
+14    <uses-permission android:name="android.permission.WAKE_LOCK" /> <!-- Required by older versions of Google Play services to create IID tokens -->
+14-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:24:5-68
+14-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:24:22-65
+15    <uses-permission android:name="com.google.android.c2dm.permission.RECEIVE" />
+15-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:26:5-82
+15-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:26:22-79
+16
+17    <permission
+17-->[androidx.core:core:1.12.0] C:\Users\sp desktop\.gradle\caches\transforms-3\5799c73b09fd3b6f73922a12a31e4b1b\transformed\core-1.12.0\AndroidManifest.xml:22:5-24:47
+18        android:name="com.giuna17.duoquestrpg.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+18-->[androidx.core:core:1.12.0] C:\Users\sp desktop\.gradle\caches\transforms-3\5799c73b09fd3b6f73922a12a31e4b1b\transformed\core-1.12.0\AndroidManifest.xml:23:9-81
+19        android:protectionLevel="signature" />
+19-->[androidx.core:core:1.12.0] C:\Users\sp desktop\.gradle\caches\transforms-3\5799c73b09fd3b6f73922a12a31e4b1b\transformed\core-1.12.0\AndroidManifest.xml:24:9-44
+20
+21    <uses-permission android:name="com.giuna17.duoquestrpg.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+21-->[androidx.core:core:1.12.0] C:\Users\sp desktop\.gradle\caches\transforms-3\5799c73b09fd3b6f73922a12a31e4b1b\transformed\core-1.12.0\AndroidManifest.xml:26:5-97
+21-->[androidx.core:core:1.12.0] C:\Users\sp desktop\.gradle\caches\transforms-3\5799c73b09fd3b6f73922a12a31e4b1b\transformed\core-1.12.0\AndroidManifest.xml:26:22-94
+22
+23    <application
+23-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:8:5-37:19
+24        android:allowBackup="true"
+24-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:9:9-35
+25        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+25-->[androidx.core:core:1.12.0] C:\Users\sp desktop\.gradle\caches\transforms-3\5799c73b09fd3b6f73922a12a31e4b1b\transformed\core-1.12.0\AndroidManifest.xml:28:18-86
+26        android:dataExtractionRules="@xml/data_extraction_rules"
+26-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:10:9-65
+27        android:debuggable="true"
+28        android:extractNativeLibs="true"
+29        android:fullBackupContent="@xml/backup_rules"
+29-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:11:9-54
+30        android:icon="@mipmap/ic_launcher"
+30-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:12:9-43
+31        android:label="DuoQuest RPG"
+31-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:13:9-37
+32        android:roundIcon="@mipmap/ic_launcher_round"
+32-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:14:9-54
+33        android:supportsRtl="true"
+33-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:15:9-35
+34        android:theme="@style/Theme.DuoQuestRPG"
+34-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:16:9-49
+35        android:usesCleartextTraffic="true" >
+35-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:17:9-44
+36        <activity
+36-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:20:9-27:20
+37            android:name="com.giuna17.duoquestrpg.MainActivity"
+37-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:21:13-64
+38            android:exported="true" >
+38-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:22:13-36
+39            <intent-filter>
+39-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:23:13-26:29
+40                <action android:name="android.intent.action.MAIN" />
+40-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:24:17-69
+40-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:24:25-66
+41
+42                <category android:name="android.intent.category.LAUNCHER" />
+42-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:25:17-77
+42-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:25:27-74
+43            </intent-filter>
+44        </activity>
+45
+46        <service
+46-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:29:9-35:19
+47            android:name="com.giuna17.duoquestrpg.MyFirebaseMessagingService"
+47-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:30:13-78
+48            android:exported="false" >
+48-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:31:13-37
+49            <intent-filter>
+49-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:32:13-34:29
+50                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+50-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:33:17-78
+50-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:33:25-75
+51            </intent-filter>
+52        </service>
+53
+54        <receiver
+54-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:29:9-40:20
+55            android:name="com.google.firebase.iid.FirebaseInstanceIdReceiver"
+55-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:30:13-78
+56            android:exported="true"
+56-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:31:13-36
+57            android:permission="com.google.android.c2dm.permission.SEND" >
+57-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:32:13-73
+58            <intent-filter>
+58-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:33:13-35:29
+59                <action android:name="com.google.android.c2dm.intent.RECEIVE" />
+59-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:34:17-81
+59-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:34:25-78
+60            </intent-filter>
+61
+62            <meta-data
+62-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:37:13-39:40
+63                android:name="com.google.android.gms.cloudmessaging.FINISHED_AFTER_HANDLED"
+63-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:38:17-92
+64                android:value="true" />
+64-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:39:17-37
+65        </receiver>
+66        <!--
+67             FirebaseMessagingService performs security checks at runtime,
+68             but set to not exported to explicitly avoid allowing another app to call it.
+69        -->
+70        <service
+70-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:46:9-53:19
+71            android:name="com.google.firebase.messaging.FirebaseMessagingService"
+71-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:47:13-82
+72            android:directBootAware="true"
+72-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:48:13-43
+73            android:exported="false" >
+73-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:49:13-37
+74            <intent-filter android:priority="-500" >
+74-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:32:13-34:29
+75                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+75-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:33:17-78
+75-->C:\Users\sp desktop\Downloads\DuoQuestRPG\android\app\src\main\AndroidManifest.xml:33:25-75
+76            </intent-filter>
+77        </service>
+78        <service
+78-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:54:9-63:19
+79            android:name="com.google.firebase.components.ComponentDiscoveryService"
+79-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:55:13-84
+80            android:directBootAware="true"
+80-->[com.google.firebase:firebase-common:20.4.2] C:\Users\sp desktop\.gradle\caches\transforms-3\7ac1820473f53a690ec059ea7db08206\transformed\jetified-firebase-common-20.4.2\AndroidManifest.xml:32:13-43
+81            android:exported="false" >
+81-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:56:13-37
+82            <meta-data
+82-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:57:13-59:85
+83                android:name="com.google.firebase.components:com.google.firebase.messaging.FirebaseMessagingKtxRegistrar"
+83-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:58:17-122
+84                android:value="com.google.firebase.components.ComponentRegistrar" />
+84-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:59:17-82
+85            <meta-data
+85-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:60:13-62:85
+86                android:name="com.google.firebase.components:com.google.firebase.messaging.FirebaseMessagingRegistrar"
+86-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:61:17-119
+87                android:value="com.google.firebase.components.ComponentRegistrar" />
+87-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\sp desktop\.gradle\caches\transforms-3\4001a8a38f264fa60f2207313d674c31\transformed\jetified-firebase-messaging-23.4.1\AndroidManifest.xml:62:17-82
+88            <meta-data
+88-->[com.google.firebase:firebase-installations:17.2.0] C:\Users\sp desktop\.gradle\caches\transforms-3\c025981a5d6d8f892afcbcc6f2c8b6f8\transformed\jetified-firebase-installations-17.2.0\AndroidManifest.xml:15:13-17:85
+89                android:name="com.google.firebase.components:com.google.firebase.installations.FirebaseInstallationsKtxRegistrar"
+89-->[com.google.firebase:firebase-installations:17.2.0] C:\Users\sp desktop\.gradle\caches\transforms-3\c025981a5d6d8f892afcbcc6f2c8b6f8\transformed\jetified-firebase-installations-17.2.0\AndroidManifest.xml:16:17-130
+90                android:value="com.google.firebase.components.ComponentRegistrar" />
+90-->[com.google.firebase:firebase-installations:17.2.0] C:\Users\sp desktop\.gradle\caches\transforms-3\c025981a5d6d8f892afcbcc6f2c8b6f8\transformed\jetified-firebase-installations-17.2.0\AndroidManifest.xml:17:17-82
+91            <meta-data
+91-->[com.google.firebase:firebase-installations:17.2.0] C:\Users\sp desktop\.gradle\caches\transforms-3\c025981a5d6d8f892afcbcc6f2c8b6f8\transformed\jetified-firebase-installations-17.2.0\AndroidManifest.xml:18:13-20:85
+92                android:name="com.google.firebase.components:com.google.firebase.installations.FirebaseInstallationsRegistrar"
+92-->[com.google.firebase:firebase-installations:17.2.0] C:\Users\sp desktop\.gradle\caches\transforms-3\c025981a5d6d8f892afcbcc6f2c8b6f8\transformed\jetified-firebase-installations-17.2.0\AndroidManifest.xml:19:17-127
+93                android:value="com.google.firebase.components.ComponentRegistrar" />
+93-->[com.google.firebase:firebase-installations:17.2.0] C:\Users\sp desktop\.gradle\caches\transforms-3\c025981a5d6d8f892afcbcc6f2c8b6f8\transformed\jetified-firebase-installations-17.2.0\AndroidManifest.xml:20:17-82
+94            <meta-data
+94-->[com.google.firebase:firebase-common-ktx:20.4.2] C:\Users\sp desktop\.gradle\caches\transforms-3\3b969acff42beee4a269d4a1f99298b3\transformed\jetified-firebase-common-ktx-20.4.2\AndroidManifest.xml:12:13-14:85
+95                android:name="com.google.firebase.components:com.google.firebase.ktx.FirebaseCommonLegacyRegistrar"
+95-->[com.google.firebase:firebase-common-ktx:20.4.2] C:\Users\sp desktop\.gradle\caches\transforms-3\3b969acff42beee4a269d4a1f99298b3\transformed\jetified-firebase-common-ktx-20.4.2\AndroidManifest.xml:13:17-116
+96                android:value="com.google.firebase.components.ComponentRegistrar" />
+96-->[com.google.firebase:firebase-common-ktx:20.4.2] C:\Users\sp desktop\.gradle\caches\transforms-3\3b969acff42beee4a269d4a1f99298b3\transformed\jetified-firebase-common-ktx-20.4.2\AndroidManifest.xml:14:17-82
+97            <meta-data
+97-->[com.google.firebase:firebase-common:20.4.2] C:\Users\sp desktop\.gradle\caches\transforms-3\7ac1820473f53a690ec059ea7db08206\transformed\jetified-firebase-common-20.4.2\AndroidManifest.xml:35:13-37:85
+98                android:name="com.google.firebase.components:com.google.firebase.FirebaseCommonKtxRegistrar"
+98-->[com.google.firebase:firebase-common:20.4.2] C:\Users\sp desktop\.gradle\caches\transforms-3\7ac1820473f53a690ec059ea7db08206\transformed\jetified-firebase-common-20.4.2\AndroidManifest.xml:36:17-109
+99                android:value="com.google.firebase.components.ComponentRegistrar" />
+99-->[com.google.firebase:firebase-common:20.4.2] C:\Users\sp desktop\.gradle\caches\transforms-3\7ac1820473f53a690ec059ea7db08206\transformed\jetified-firebase-common-20.4.2\AndroidManifest.xml:37:17-82
+100            <meta-data
+100-->[com.google.firebase:firebase-datatransport:18.1.7] C:\Users\sp desktop\.gradle\caches\transforms-3\0eb71736869f074df34b879588c393a1\transformed\jetified-firebase-datatransport-18.1.7\AndroidManifest.xml:27:13-29:85
+101                android:name="com.google.firebase.components:com.google.firebase.datatransport.TransportRegistrar"
+101-->[com.google.firebase:firebase-datatransport:18.1.7] C:\Users\sp desktop\.gradle\caches\transforms-3\0eb71736869f074df34b879588c393a1\transformed\jetified-firebase-datatransport-18.1.7\AndroidManifest.xml:28:17-115
+102                android:value="com.google.firebase.components.ComponentRegistrar" />
+102-->[com.google.firebase:firebase-datatransport:18.1.7] C:\Users\sp desktop\.gradle\caches\transforms-3\0eb71736869f074df34b879588c393a1\transformed\jetified-firebase-datatransport-18.1.7\AndroidManifest.xml:29:17-82
+103        </service>
+104
+105        <provider
+105-->[com.google.firebase:firebase-common:20.4.2] C:\Users\sp desktop\.gradle\caches\transforms-3\7ac1820473f53a690ec059ea7db08206\transformed\jetified-firebase-common-20.4.2\AndroidManifest.xml:23:9-28:39
+106            android:name="com.google.firebase.provider.FirebaseInitProvider"
+106-->[com.google.firebase:firebase-common:20.4.2] C:\Users\sp desktop\.gradle\caches\transforms-3\7ac1820473f53a690ec059ea7db08206\transformed\jetified-firebase-common-20.4.2\AndroidManifest.xml:24:13-77
+107            android:authorities="com.giuna17.duoquestrpg.firebaseinitprovider"
+107-->[com.google.firebase:firebase-common:20.4.2] C:\Users\sp desktop\.gradle\caches\transforms-3\7ac1820473f53a690ec059ea7db08206\transformed\jetified-firebase-common-20.4.2\AndroidManifest.xml:25:13-72
+108            android:directBootAware="true"
+108-->[com.google.firebase:firebase-common:20.4.2] C:\Users\sp desktop\.gradle\caches\transforms-3\7ac1820473f53a690ec059ea7db08206\transformed\jetified-firebase-common-20.4.2\AndroidManifest.xml:26:13-43
+109            android:exported="false"
+109-->[com.google.firebase:firebase-common:20.4.2] C:\Users\sp desktop\.gradle\caches\transforms-3\7ac1820473f53a690ec059ea7db08206\transformed\jetified-firebase-common-20.4.2\AndroidManifest.xml:27:13-37
+110            android:initOrder="100" />
+110-->[com.google.firebase:firebase-common:20.4.2] C:\Users\sp desktop\.gradle\caches\transforms-3\7ac1820473f53a690ec059ea7db08206\transformed\jetified-firebase-common-20.4.2\AndroidManifest.xml:28:13-36
+111
+112        <activity
+112-->[com.google.android.gms:play-services-base:18.0.1] C:\Users\sp desktop\.gradle\caches\transforms-3\820e189f74871d0d0b30aa39aa71c5c9\transformed\jetified-play-services-base-18.0.1\AndroidManifest.xml:20:9-22:45
+113            android:name="com.google.android.gms.common.api.GoogleApiActivity"
+113-->[com.google.android.gms:play-services-base:18.0.1] C:\Users\sp desktop\.gradle\caches\transforms-3\820e189f74871d0d0b30aa39aa71c5c9\transformed\jetified-play-services-base-18.0.1\AndroidManifest.xml:20:19-85
+114            android:exported="false"
+114-->[com.google.android.gms:play-services-base:18.0.1] C:\Users\sp desktop\.gradle\caches\transforms-3\820e189f74871d0d0b30aa39aa71c5c9\transformed\jetified-play-services-base-18.0.1\AndroidManifest.xml:22:19-43
+115            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+115-->[com.google.android.gms:play-services-base:18.0.1] C:\Users\sp desktop\.gradle\caches\transforms-3\820e189f74871d0d0b30aa39aa71c5c9\transformed\jetified-play-services-base-18.0.1\AndroidManifest.xml:21:19-78
+116
+117        <meta-data
+117-->[com.google.android.gms:play-services-basement:18.1.0] C:\Users\sp desktop\.gradle\caches\transforms-3\c102c02f3ee42e402364c530bf4a15be\transformed\jetified-play-services-basement-18.1.0\AndroidManifest.xml:21:9-23:69
+118            android:name="com.google.android.gms.version"
+118-->[com.google.android.gms:play-services-basement:18.1.0] C:\Users\sp desktop\.gradle\caches\transforms-3\c102c02f3ee42e402364c530bf4a15be\transformed\jetified-play-services-basement-18.1.0\AndroidManifest.xml:22:13-58
+119            android:value="@integer/google_play_services_version" />
+119-->[com.google.android.gms:play-services-basement:18.1.0] C:\Users\sp desktop\.gradle\caches\transforms-3\c102c02f3ee42e402364c530bf4a15be\transformed\jetified-play-services-basement-18.1.0\AndroidManifest.xml:23:13-66
+120
+121        <provider
+121-->[androidx.emoji2:emoji2:1.2.0] C:\Users\sp desktop\.gradle\caches\transforms-3\c0b50c13d26a6b2202af9ddcee14685d\transformed\jetified-emoji2-1.2.0\AndroidManifest.xml:24:9-32:20
+122            android:name="androidx.startup.InitializationProvider"
+122-->[androidx.emoji2:emoji2:1.2.0] C:\Users\sp desktop\.gradle\caches\transforms-3\c0b50c13d26a6b2202af9ddcee14685d\transformed\jetified-emoji2-1.2.0\AndroidManifest.xml:25:13-67
+123            android:authorities="com.giuna17.duoquestrpg.androidx-startup"
+123-->[androidx.emoji2:emoji2:1.2.0] C:\Users\sp desktop\.gradle\caches\transforms-3\c0b50c13d26a6b2202af9ddcee14685d\transformed\jetified-emoji2-1.2.0\AndroidManifest.xml:26:13-68
+124            android:exported="false" >
+124-->[androidx.emoji2:emoji2:1.2.0] C:\Users\sp desktop\.gradle\caches\transforms-3\c0b50c13d26a6b2202af9ddcee14685d\transformed\jetified-emoji2-1.2.0\AndroidManifest.xml:27:13-37
+125            <meta-data
+125-->[androidx.emoji2:emoji2:1.2.0] C:\Users\sp desktop\.gradle\caches\transforms-3\c0b50c13d26a6b2202af9ddcee14685d\transformed\jetified-emoji2-1.2.0\AndroidManifest.xml:29:13-31:52
+126                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+126-->[androidx.emoji2:emoji2:1.2.0] C:\Users\sp desktop\.gradle\caches\transforms-3\c0b50c13d26a6b2202af9ddcee14685d\transformed\jetified-emoji2-1.2.0\AndroidManifest.xml:30:17-75
+127                android:value="androidx.startup" />
+127-->[androidx.emoji2:emoji2:1.2.0] C:\Users\sp desktop\.gradle\caches\transforms-3\c0b50c13d26a6b2202af9ddcee14685d\transformed\jetified-emoji2-1.2.0\AndroidManifest.xml:31:17-49
+128            <meta-data
+128-->[androidx.lifecycle:lifecycle-process:2.6.1] C:\Users\sp desktop\.gradle\caches\transforms-3\05b0e7acf4b2dd86910a2afaf142686b\transformed\jetified-lifecycle-process-2.6.1\AndroidManifest.xml:29:13-31:52
+129                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+129-->[androidx.lifecycle:lifecycle-process:2.6.1] C:\Users\sp desktop\.gradle\caches\transforms-3\05b0e7acf4b2dd86910a2afaf142686b\transformed\jetified-lifecycle-process-2.6.1\AndroidManifest.xml:30:17-78
+130                android:value="androidx.startup" />
+130-->[androidx.lifecycle:lifecycle-process:2.6.1] C:\Users\sp desktop\.gradle\caches\transforms-3\05b0e7acf4b2dd86910a2afaf142686b\transformed\jetified-lifecycle-process-2.6.1\AndroidManifest.xml:31:17-49
+131            <meta-data
+131-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:29:13-31:52
+132                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+132-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:30:17-85
+133                android:value="androidx.startup" />
+133-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:31:17-49
+134        </provider>
+135
+136        <service
+136-->[com.google.android.datatransport:transport-backend-cct:3.1.8] C:\Users\sp desktop\.gradle\caches\transforms-3\b03bd7af77b533a05bb94f6c33359fd4\transformed\jetified-transport-backend-cct-3.1.8\AndroidManifest.xml:28:9-34:19
+137            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+137-->[com.google.android.datatransport:transport-backend-cct:3.1.8] C:\Users\sp desktop\.gradle\caches\transforms-3\b03bd7af77b533a05bb94f6c33359fd4\transformed\jetified-transport-backend-cct-3.1.8\AndroidManifest.xml:29:13-103
+138            android:exported="false" >
+138-->[com.google.android.datatransport:transport-backend-cct:3.1.8] C:\Users\sp desktop\.gradle\caches\transforms-3\b03bd7af77b533a05bb94f6c33359fd4\transformed\jetified-transport-backend-cct-3.1.8\AndroidManifest.xml:30:13-37
+139            <meta-data
+139-->[com.google.android.datatransport:transport-backend-cct:3.1.8] C:\Users\sp desktop\.gradle\caches\transforms-3\b03bd7af77b533a05bb94f6c33359fd4\transformed\jetified-transport-backend-cct-3.1.8\AndroidManifest.xml:31:13-33:39
+140                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+140-->[com.google.android.datatransport:transport-backend-cct:3.1.8] C:\Users\sp desktop\.gradle\caches\transforms-3\b03bd7af77b533a05bb94f6c33359fd4\transformed\jetified-transport-backend-cct-3.1.8\AndroidManifest.xml:32:17-94
+141                android:value="cct" />
+141-->[com.google.android.datatransport:transport-backend-cct:3.1.8] C:\Users\sp desktop\.gradle\caches\transforms-3\b03bd7af77b533a05bb94f6c33359fd4\transformed\jetified-transport-backend-cct-3.1.8\AndroidManifest.xml:33:17-36
+142        </service>
+143        <service
+143-->[com.google.android.datatransport:transport-runtime:3.1.8] C:\Users\sp desktop\.gradle\caches\transforms-3\bb7d72a2d3785a6412c437645d857bf7\transformed\jetified-transport-runtime-3.1.8\AndroidManifest.xml:26:9-30:19
+144            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"
+144-->[com.google.android.datatransport:transport-runtime:3.1.8] C:\Users\sp desktop\.gradle\caches\transforms-3\bb7d72a2d3785a6412c437645d857bf7\transformed\jetified-transport-runtime-3.1.8\AndroidManifest.xml:27:13-117
+145            android:exported="false"
+145-->[com.google.android.datatransport:transport-runtime:3.1.8] C:\Users\sp desktop\.gradle\caches\transforms-3\bb7d72a2d3785a6412c437645d857bf7\transformed\jetified-transport-runtime-3.1.8\AndroidManifest.xml:28:13-37
+146            android:permission="android.permission.BIND_JOB_SERVICE" >
+146-->[com.google.android.datatransport:transport-runtime:3.1.8] C:\Users\sp desktop\.gradle\caches\transforms-3\bb7d72a2d3785a6412c437645d857bf7\transformed\jetified-transport-runtime-3.1.8\AndroidManifest.xml:29:13-69
+147        </service>
+148
+149        <receiver
+149-->[com.google.android.datatransport:transport-runtime:3.1.8] C:\Users\sp desktop\.gradle\caches\transforms-3\bb7d72a2d3785a6412c437645d857bf7\transformed\jetified-transport-runtime-3.1.8\AndroidManifest.xml:32:9-34:40
+150            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"
+150-->[com.google.android.datatransport:transport-runtime:3.1.8] C:\Users\sp desktop\.gradle\caches\transforms-3\bb7d72a2d3785a6412c437645d857bf7\transformed\jetified-transport-runtime-3.1.8\AndroidManifest.xml:33:13-132
+151            android:exported="false" />
+151-->[com.google.android.datatransport:transport-runtime:3.1.8] C:\Users\sp desktop\.gradle\caches\transforms-3\bb7d72a2d3785a6412c437645d857bf7\transformed\jetified-transport-runtime-3.1.8\AndroidManifest.xml:34:13-37
+152        <receiver
+152-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:34:9-52:20
+153            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+153-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:35:13-76
+154            android:directBootAware="false"
+154-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:36:13-44
+155            android:enabled="true"
+155-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:37:13-35
+156            android:exported="true"
+156-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:38:13-36
+157            android:permission="android.permission.DUMP" >
+157-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:39:13-57
+158            <intent-filter>
+158-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:40:13-42:29
+159                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+159-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:41:17-91
+159-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:41:25-88
+160            </intent-filter>
+161            <intent-filter>
+161-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:43:13-45:29
+162                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+162-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:44:17-85
+162-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:44:25-82
+163            </intent-filter>
+164            <intent-filter>
+164-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:46:13-48:29
+165                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+165-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:47:17-88
+165-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:47:25-85
+166            </intent-filter>
+167            <intent-filter>
+167-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:49:13-51:29
+168                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+168-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:50:17-95
+168-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\sp desktop\.gradle\caches\transforms-3\30fd7f1f602ffb65b09e789038bf3ee0\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:50:25-92
+169            </intent-filter>
+170        </receiver>
+171    </application>
+172
+173</manifest>

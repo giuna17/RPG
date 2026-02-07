@@ -1,0 +1,19 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.giuna17.duoquestrpg.app-mergeDebugResources-35:/values-port/values-port.xml",
+            "map": [
+                {
+                    "source": "C:\\Users\\sp desktop\\.gradle\\caches\\8.13\\transforms\\ee8a8b87513e7b9be54f5c7e094ebaf4\\transformed\\appcompat-1.6.1\\res\\values-port\\values-port.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endColumns": "55",
+                        "endOffsets": "106"
+                    }
+                }
+            ]
+        }
+    ]
+}

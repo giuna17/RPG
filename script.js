@@ -28,6 +28,13 @@ const appState = {
     lastX3UsedAt: null,
     lastDailyDiscount: null,
     activeDiscount: null, // { itemId: string, percent: number, expiresAt: number }
+
+    // Pair/Role context
+    role: null, // 'GAME_DEV' | 'PLAYER'
+    pairId: null,
+    partnerId: null,
+    fcmToken: null, // Firebase FCM token for push notifications
+
     // RPG-система
     totalXP: 0,
     level: 1,
@@ -71,6 +78,11 @@ let adminUsersOverview = [];
 let adminPendingOverview = new Map();
 let adminSelectedUserId = null;
 let adminPendingPollTimer = null;
+
+let realtimeUserDataChannel = null;
+let realtimeUserId = null;
+let realtimePairsChannel = null;
+let realtimePairsAdminId = null;
 let adminFormHasFocus = false;
 let adminFormDraft = {
     rewardUserId: '',
@@ -82,6 +94,283 @@ let adminFormDraft = {
     pointTokens: '',
     xpTokens: ''
 };
+
+let adminInviteDraft = {
+    token: null,
+    link: ''
+};
+
+async function setupRealtimeForPairs() {
+    const { success, session } = await window.authAPI.getSession();
+    if (!success || !session?.user?.id) return;
+
+    if (appState.role !== 'GAME_DEV') return;
+    if (!isAdminEmail(session.user.email)) return;
+
+    const adminId = session.user.id;
+    if (realtimePairsChannel && realtimePairsAdminId === adminId) return;
+
+    try {
+        if (realtimePairsChannel) {
+            try {
+                await window.sb.removeChannel(realtimePairsChannel);
+            } catch (_) {
+                // ignore
+            }
+            realtimePairsChannel = null;
+        }
+
+        realtimePairsAdminId = adminId;
+        realtimePairsChannel = window.sb
+            .channel('realtime-pairs-admin-' + adminId)
+            .on(
+                'postgres_changes',
+                {
+                    event: 'INSERT',
+                    schema: 'public',
+                    table: 'pairs',
+                    filter: 'admin_id=eq.' + adminId
+                },
+                async (payload) => {
+                    try {
+                        const row = payload?.new;
+                        if (!row) return;
+                        appState.pairId = row.id;
+                        appState.partnerId = row.player_id;
+                        await saveToSupabase();
+                        await showNotificationAndPush('Игрок подключен!', 'success', session.user.id);
+                        const activeTab = document.querySelector('.tab-content.active');
+                        if (activeTab && activeTab.id === 'admin-tab' && !adminFormHasFocus) {
+                            renderAdminPanel();
+                        }
+                    } catch (e) {
+                        console.error('Realtime pairs handler error:', e, payload);
+                    }
+                }
+            )
+            .subscribe((status) => {
+                if (status === 'SUBSCRIBED') {
+                    console.log('✅ Realtime subscribed for pairs(admin):', adminId);
+                }
+            });
+    } catch (e) {
+        console.error('Failed to setup realtime pairs subscription:', e);
+    }
+}
+
+function buildInviteLink(token) {
+    const origin = window.location.origin;
+    return origin + '/index.html?invite=' + encodeURIComponent(String(token));
+}
+
+async function createInviteTokenForAdmin(adminId) {
+    try {
+        const { data, error } = await window.sb.rpc('create_pair_invite', {
+            admin_id_param: adminId
+        });
+        if (!error && data && (data.token || data.invite_token)) {
+            return data.token || data.invite_token;
+        }
+        if (error && !isMissingRpcError(error)) {
+            console.error('RPC create_pair_invite error:', error);
+        }
+    } catch (e) {
+        console.error('RPC create_pair_invite exception:', e);
+    }
+
+    const { data, error } = await window.sb
+        .from('pair_invites')
+        .insert({ admin_id: adminId })
+        .select('token')
+        .single();
+
+    if (error) {
+        console.error('Ошибка создания инвайта:', error);
+        throw error;
+    }
+    return data.token;
+}
+
+async function consumeInviteTokenAsPlayer(token) {
+    try {
+        const { data, error } = await window.sb.rpc('consume_pair_invite', {
+            token_param: String(token)
+        });
+        if (!error && data && (data.pair_id || data.admin_id)) {
+            return {
+                pairId: data.pair_id || data.pairId || null,
+                adminId: data.admin_id || data.adminId || null,
+                playerId: data.player_id || data.playerId || null
+            };
+        }
+        if (error && !isMissingRpcError(error)) {
+            console.error('RPC consume_pair_invite error:', error);
+        }
+    } catch (e) {
+        console.error('RPC consume_pair_invite exception:', e);
+    }
+
+    const { success, session } = await window.authAPI.getSession();
+    if (!success || !session?.user?.id) throw new Error('no_session');
+    const playerId = session.user.id;
+
+    const { data: invite, error: invErr } = await window.sb
+        .from('pair_invites')
+        .select('*')
+        .eq('token', token)
+        .single();
+
+    if (invErr || !invite) throw (invErr || new Error('invite_not_found'));
+    if (invite.used_at) throw new Error('invite_used');
+    if (invite.expires_at && new Date(invite.expires_at).getTime() < Date.now()) throw new Error('invite_expired');
+
+    const adminId = invite.admin_id;
+
+    const { data: existingPairs, error: existErr } = await window.sb
+        .from('pairs')
+        .select('*')
+        .eq('admin_id', adminId)
+        .limit(1);
+    if (existErr) throw existErr;
+    if (Array.isArray(existingPairs) && existingPairs[0]) {
+        return { pairId: existingPairs[0].id, adminId, playerId };
+    }
+
+    const { data: created, error: createErr } = await window.sb
+        .from('pairs')
+        .insert({ admin_id: adminId, player_id: playerId })
+        .select('*')
+        .single();
+    if (createErr) throw createErr;
+
+    await window.sb
+        .from('pair_invites')
+        .update({ used_by: playerId, used_at: new Date().toISOString() })
+        .eq('token', token);
+
+    return { pairId: created.id, adminId, playerId };
+}
+
+async function handleInviteLinkIfPresent() {
+    try {
+        const url = new URL(window.location.href);
+        const invite = url.searchParams.get('invite');
+        if (!invite) return false;
+
+        const { success, session } = await window.authAPI.getSession();
+        if (!success || !session?.user?.id) return false;
+
+        if (appState.role !== 'PLAYER') {
+            appState.role = 'PLAYER';
+            await saveToSupabase();
+        }
+
+        showNotification('Подключение к GAME DEV…', 'info');
+        const res = await consumeInviteTokenAsPlayer(invite);
+        if (res?.pairId && res?.adminId) {
+            appState.pairId = res.pairId;
+            appState.partnerId = res.adminId;
+            await saveToSupabase();
+
+            url.searchParams.delete('invite');
+            window.history.replaceState({}, document.title, url.toString());
+
+            showNotification('Связка создана!', 'success');
+            return true;
+        }
+        showNotification('Не удалось подключиться по инвайту', 'error');
+        return true;
+    } catch (e) {
+        console.error('handleInviteLinkIfPresent error:', e);
+        showNotification('Ошибка инвайта: ' + (e?.message || 'unknown'), 'error');
+        return true;
+    }
+}
+
+async function setupRealtimeForCurrentUser() {
+    const { success, session } = await window.authAPI.getSession();
+    if (!success || !session?.user?.id) return;
+
+    const userId = session.user.id;
+
+    if (realtimeUserDataChannel && realtimeUserId === userId) {
+        return;
+    }
+
+    try {
+        if (realtimeUserDataChannel) {
+            try {
+                await window.sb.removeChannel(realtimeUserDataChannel);
+            } catch (_) {
+                // ignore
+            }
+            realtimeUserDataChannel = null;
+        }
+
+        realtimeUserId = userId;
+
+        realtimeUserDataChannel = window.sb
+            .channel('realtime-user-data-' + userId)
+            .on(
+                'postgres_changes',
+                {
+                    event: '*',
+                    schema: 'public',
+                    table: 'user_data',
+                    filter: 'user_id=eq.' + userId
+                },
+                async (payload) => {
+                    try {
+                        const next = payload?.new;
+                        if (!next) return;
+
+                        appState.totalPoints = next.points_balance || 0;
+                        appState.history = Array.isArray(next.daily_tasks) ? next.daily_tasks : [];
+                        appState.purchaseHistory = next.purchase_history || [];
+
+                        const settings = next.settings || {};
+                        appState.dailyData = settings || { tasks: {} };
+                        appState.role = typeof settings.role === 'string' ? settings.role : appState.role;
+                        appState.pairId = settings.pairId || appState.pairId;
+                        appState.partnerId = settings.partnerId || appState.partnerId;
+                        appState.pendingRewards = Array.isArray(settings.pendingRewards) ? settings.pendingRewards : [];
+                        appState.claimedRewardIds = Array.isArray(settings.claimedRewardIds) ? settings.claimedRewardIds : [];
+                        appState.pointRollTokens = settings.pointRollTokens || 0;
+                        appState.xpRollTokens = settings.xpRollTokens || 0;
+                        appState.lastPointTokenDate = settings.lastPointTokenDate || null;
+                        appState.lastXpTokenDate = settings.lastXpTokenDate || null;
+                        appState.levelIcon = settings.levelIcon || '';
+                        appState.userTitleId = settings.userTitleId || '';
+                        appState.activeDiscount = settings.activeDiscount || null;
+                        appState.taskBonusPoints = settings.taskBonusPoints || {};
+
+                        appState.totalXP = next.total_xp || 0;
+                        appState.level = next.level || 1;
+                        appState.achievements = next.achievements || [];
+
+                        normalizeLevelXp();
+                        updatePointsDisplay();
+                        updateXPDisplay();
+                        renderUserTitleBadge();
+                        updateHeaderTitle();
+                        updateSpinButton();
+                        updateXpSpinButton();
+
+                        await showPendingRewardsIfAny();
+                    } catch (e) {
+                        console.error('Realtime user_data handler error:', e, payload);
+                    }
+                }
+            )
+            .subscribe((status) => {
+                if (status === 'SUBSCRIBED') {
+                    console.log('✅ Realtime subscribed for user_data:', userId);
+                }
+            });
+    } catch (e) {
+        console.error('Failed to setup realtime subscription:', e);
+    }
+}
 
 // Фоновая музыка
 let backgroundMusic = null;
@@ -2122,6 +2411,58 @@ Object.values(taskCategories).forEach(category => {
     return String(email || '').trim().toLowerCase() === admin;
 }
 
+async function ensureRoleSelected() {
+    if (appState.role === 'GAME_DEV' || appState.role === 'PLAYER') return;
+
+    const choice = prompt('Выбери роль:\n1 - GAME DEV (Админ)\n2 - PLAYER (Игрок)');
+    if (choice === null) return;
+
+    const role = String(choice).trim() === '1' ? 'GAME_DEV' : (String(choice).trim() === '2' ? 'PLAYER' : null);
+    if (!role) {
+        showNotification('Некорректный выбор роли', 'error');
+        return;
+    }
+
+    appState.role = role;
+    await saveToSupabase();
+}
+
+async function resolvePairContext() {
+    const { success, session } = await window.authAPI.getSession();
+    if (!success || !session?.user?.id) return;
+
+    const myId = session.user.id;
+
+    if (!appState.role) return;
+
+    const by = appState.role === 'GAME_DEV' ? 'admin_id' : 'player_id';
+    const { data, error } = await window.sb
+        .from('pairs')
+        .select('*')
+        .eq(by, myId)
+        .order('created_at', { ascending: false })
+        .limit(1);
+
+    if (error) {
+        console.error('Ошибка загрузки пары:', error);
+        return;
+    }
+
+    const row = Array.isArray(data) ? data[0] : null;
+    if (row) {
+        appState.pairId = row.id;
+        appState.partnerId = appState.role === 'GAME_DEV' ? row.player_id : row.admin_id;
+        await saveToSupabase();
+        return;
+    }
+
+    // No pair yet.
+    // For single-pair system we rely on invite link/QR flow (PLAYER consumes, pair is created server-side).
+    appState.pairId = null;
+    appState.partnerId = null;
+    await saveToSupabase();
+}
+
  function isMissingRpcError(error) {
      if (!error) return false;
      if (error.status === 404) return true;
@@ -3985,6 +4326,9 @@ async function saveToSupabase() {
         achievements: appState.achievements || [],
         settings: {
             ...appState.dailyData,
+            role: appState.role,
+            pairId: appState.pairId,
+            partnerId: appState.partnerId,
             dailyBonusId: appState.dailyBonusId,
             dailyBonusDate: appState.dailyBonusDate,
             x2ButtonActive: appState.x2ButtonActive,
@@ -4077,6 +4421,9 @@ async function loadFromSupabase() {
         }
         
         appState.dailyData = data.settings || { tasks: {} };
+        appState.role = (data.settings && typeof data.settings.role === 'string') ? data.settings.role : null;
+        appState.pairId = (data.settings && data.settings.pairId) ? data.settings.pairId : null;
+        appState.partnerId = (data.settings && data.settings.partnerId) ? data.settings.partnerId : null;
         appState.purchaseHistory = data.purchase_history || [];
 
         appState.pendingRewards = (data.settings && Array.isArray(data.settings.pendingRewards)) ? data.settings.pendingRewards : [];
@@ -4116,6 +4463,9 @@ async function loadFromSupabase() {
             appState.levelIcon = data.settings.levelIcon || '';
             appState.userTitleId = data.settings.userTitleId || '';
             appState.taskBonusPoints = data.settings.taskBonusPoints || {};
+            appState.role = typeof data.settings.role === 'string' ? data.settings.role : appState.role;
+            appState.pairId = data.settings.pairId || appState.pairId;
+            appState.partnerId = data.settings.partnerId || appState.partnerId;
         }
         
         // Проверяем достижения для подсчета выполнений заданий
@@ -5650,7 +6000,7 @@ async function openAdminPanel() {
     // 4. ТОЛЬКО ПОТОМ сохраняем в Supabase
     saveToSupabase();
     
-    showNotification('ბალანსი შეიცვალა ' + points + ' pts', 'success');
+    showNotificationAndPush('ბალანსი შეიცვალა ' + points + ' pts', 'success', targetUserId);
 }
 
 // Показ уведомлений
@@ -5669,6 +6019,14 @@ async function initApp() {
     if (!success || !session) {
         window.location.href = 'login.html';
         return;
+    }
+
+    // Deep link: ?invite=TOKEN
+    await loadFromSupabase();
+    const inviteHandled = await handleInviteLinkIfPresent();
+    if (inviteHandled) {
+        // Pair context has been created/updated, reload from db to sync state
+        await loadFromSupabase();
     }
 
     // Инициализация аудио после первого пользовательского взаимодействия
@@ -5691,6 +6049,13 @@ async function initApp() {
     }
 
     isAdminUser = isAdminEmail(session.user.email);
+
+    // Role & pair context
+    await ensureRoleSelected();
+    await resolvePairContext();
+
+    // GAME DEV must also match admin email
+    isAdminUser = appState.role === 'GAME_DEV' && isAdminEmail(session.user.email);
     hideAdminUiIfNeeded();
 
     const startAdminPendingPoll = async () => {
@@ -5745,7 +6110,13 @@ async function initApp() {
     }, 60000);
     
     // Загружаем данные
-    await loadFromSupabase();
+    if (!inviteHandled) {
+        await loadFromSupabase();
+    }
+
+    await setupRealtimeForCurrentUser();
+
+    await setupRealtimeForPairs();
     
     // Запускаем тихие фоновые обновления для всех пользователей
     startBackgroundUpdates();
@@ -5902,6 +6273,8 @@ function renderAdminPanel() {
         return;
     }
 
+    const hasPair = !!(appState.pairId && appState.partnerId);
+
     let pendingUsersHtml = '';
     const pendingUsers = Array.from(adminPendingOverview.entries())
         .filter(([_, v]) => (v.pendingCount || 0) > 0)
@@ -5928,16 +6301,27 @@ function renderAdminPanel() {
                 <p style="margin: 0;">Ваш баланс: <b>${appState.totalPoints.toFixed(1)}</b> pts</p>
             </div>
 
+            <div style="max-width: 520px; margin: 0 auto 18px auto; display:flex; flex-direction:column; gap:10px; padding:12px; border:1px solid rgba(0,0,0,0.08); border-radius:12px; background:#fff;">
+                <h3 style="margin:0; text-align:center;">Invite</h3>
+                <button id="adminGenerateInviteBtn" style="padding: 10px 20px; background: #111; color: white; border: none; border-radius: 10px; cursor: pointer;">
+                    Generate Invite
+                </button>
+                <input id="adminInviteLink" readonly placeholder="Invite link появится здесь" style="padding:10px; border:1px solid #ddd; border-radius:10px;" />
+                <canvas id="adminInviteQr" style="width: 240px; height: 240px; margin: 0 auto; display:none;"></canvas>
+                <div id="adminInviteHint" style="text-align:center; color:#666; font-size:12px;"></div>
+            </div>
+
             <div style="max-width: 520px; margin: 0 auto; display:flex; flex-direction:column; gap:10px;">
-                <input id="adminRewardUserId" placeholder="user_id получателя (UUID)" style="padding:10px; border:1px solid #ddd; border-radius:10px;" />
+                <input id="adminRewardUserId" placeholder="user_id получателя (UUID)" style="padding:10px; border:1px solid #ddd; border-radius:10px;" readonly />
                 <div style="display:flex; gap:10px;">
                     <input id="adminRewardPoints" type="number" placeholder="Points" style="flex:1; padding:10px; border:1px solid #ddd; border-radius:10px;" />
                     <input id="adminRewardXp" type="number" placeholder="XP" style="flex:1; padding:10px; border:1px solid #ddd; border-radius:10px;" />
                 </div>
                 <input id="adminRewardDesc" placeholder="Описание" style="padding:10px; border:1px solid #ddd; border-radius:10px;" />
-                <button id="adminGrantRewardBtn" style="padding: 10px 20px; background: #667eea; color: white; border: none; border-radius: 10px; cursor: pointer;">
+                <button id="adminGrantRewardBtn" style="padding: 10px 20px; background: #667eea; color: white; border: none; border-radius: 10px; cursor: pointer;" ${hasPair ? '' : 'disabled'}>
                     Выдать награду
                 </button>
+                ${hasPair ? '' : '<div style="text-align:center; color:#666; font-size:12px;">Сначала подключи игрока через Invite</div>'}
             </div>
 
             <div style="height: 1px; background: rgba(0,0,0,0.08); margin: 18px 0;"></div>
@@ -6004,8 +6388,8 @@ function renderAdminPanel() {
     const rewardDescEl = document.getElementById('adminRewardDesc');
     const setBalanceEl = document.getElementById('adminSetBalance');
 
-    // Restore draft values after rerender
-    if (rewardUserIdEl) rewardUserIdEl.value = adminFormDraft.rewardUserId || '';
+    // Paired player only
+    if (rewardUserIdEl) rewardUserIdEl.value = String(appState.partnerId || '');
     if (rewardPointsEl) rewardPointsEl.value = adminFormDraft.rewardPoints || '';
     if (rewardXpEl) rewardXpEl.value = adminFormDraft.rewardXp || '';
     if (rewardDescEl) rewardDescEl.value = adminFormDraft.rewardDesc || '';
@@ -6027,6 +6411,69 @@ function renderAdminPanel() {
     bindDraft(rewardDescEl, 'rewardDesc');
     bindDraft(setBalanceEl, 'setBalance');
 
+    const inviteBtn = document.getElementById('adminGenerateInviteBtn');
+    const inviteLinkEl = document.getElementById('adminInviteLink');
+    const inviteQrEl = document.getElementById('adminInviteQr');
+    const inviteHintEl = document.getElementById('adminInviteHint');
+
+    if (inviteLinkEl) inviteLinkEl.value = adminInviteDraft.link || '';
+    if (inviteHintEl) {
+        inviteHintEl.textContent = hasPair ? 'Игрок уже подключен' : 'Игрок сканирует QR и связывается автоматически';
+    }
+    if (inviteQrEl && adminInviteDraft.link) {
+        try {
+            inviteQrEl.style.display = 'block';
+            if (typeof QRCode !== 'undefined' && QRCode.toCanvas) {
+                QRCode.toCanvas(inviteQrEl, adminInviteDraft.link, { width: 240, margin: 1 }, () => {});
+            }
+        } catch (e) {
+            console.error('QR render error:', e);
+        }
+    }
+
+    if (inviteBtn) {
+        inviteBtn.addEventListener('click', async () => {
+            inviteBtn.disabled = true;
+            const prevText = inviteBtn.textContent;
+            inviteBtn.textContent = 'Генерирую…';
+            await new Promise((r) => requestAnimationFrame(() => r()));
+            try {
+                const { success, session } = await window.authAPI.getSession();
+                if (!success || !session?.user?.id) {
+                    showNotification('Нет сессии', 'error');
+                    return;
+                }
+                if (!isAdminUser) {
+                    showNotification('Нет прав админа', 'error');
+                    return;
+                }
+
+                const token = await createInviteTokenForAdmin(session.user.id);
+                const link = buildInviteLink(token);
+                adminInviteDraft.token = token;
+                adminInviteDraft.link = link;
+
+                if (inviteLinkEl) inviteLinkEl.value = link;
+                if (inviteQrEl) {
+                    inviteQrEl.style.display = 'block';
+                    if (typeof QRCode !== 'undefined' && QRCode.toCanvas) {
+                        QRCode.toCanvas(inviteQrEl, link, { width: 240, margin: 1 }, (err) => {
+                            if (err) console.error('QR error:', err);
+                        });
+                    }
+                }
+                if (inviteHintEl) inviteHintEl.textContent = 'Готово — отправь ссылку или покажи QR игроку';
+                showNotification('Инвайт создан', 'success');
+            } catch (e) {
+                console.error('Generate invite error:', e);
+                showNotification('Не удалось создать инвайт', 'error');
+            } finally {
+                inviteBtn.disabled = false;
+                inviteBtn.textContent = prevText;
+            }
+        });
+    }
+
     if (grantBtn) {
         grantBtn.addEventListener('click', async () => {
             grantBtn.disabled = true;
@@ -6034,13 +6481,13 @@ function renderAdminPanel() {
             grantBtn.textContent = 'Отправляю…';
             await new Promise((r) => requestAnimationFrame(() => r()));
             try {
-                const targetUserId = (rewardUserIdEl?.value || '').trim();
+                const targetUserId = String(appState.partnerId || '').trim();
                 const pts = parseFloat(rewardPointsEl?.value || '0');
                 const xp = parseFloat(rewardXpEl?.value || '0');
                 const desc = (rewardDescEl?.value || '').trim();
 
                 if (!targetUserId) {
-                    showNotification('Введите user_id получателя', 'error');
+                    showNotification('Нет player_id в паре', 'error');
                     return;
                 }
 
@@ -6066,11 +6513,9 @@ function renderAdminPanel() {
                     return false;
                 });
                 if (ok) {
-                    if (rewardUserIdEl) rewardUserIdEl.value = '';
                     if (rewardPointsEl) rewardPointsEl.value = '';
                     if (rewardXpEl) rewardXpEl.value = '';
                     if (rewardDescEl) rewardDescEl.value = '';
-                    adminFormDraft.rewardUserId = '';
                     adminFormDraft.rewardPoints = '';
                     adminFormDraft.rewardXp = '';
                     adminFormDraft.rewardDesc = '';
@@ -6105,7 +6550,7 @@ function renderAdminPanel() {
                 updatePointsDisplay();
                 renderHistory();
                 await saveToSupabase();
-                showNotification('ბალანსი შეიცვალა ' + val + ' pts', 'success');
+                showNotificationAndPush('ბალანსი შეიცვალა ' + val + ' pts', 'success', targetUserId);
                 renderAdminPanel();
             } finally {
                 setBalanceBtn.disabled = false;
@@ -6575,6 +7020,94 @@ function renderAdminPanel() {
     renderUsersTable(adminUsersOverview);
     if (hintEl && (!adminUsersOverview || adminUsersOverview.length === 0)) {
         hintEl.textContent = 'Если список не грузится — нужен SQL с RPC get_users_overview + set_user_alias.';
+    }
+}
+
+// --- Firebase FCM integration ---
+window.saveFcmToken = async (token) => {
+    try {
+        appState.fcmToken = token;
+        console.log('FCM token saved:', token);
+        // Save token to Supabase user_data.settings.fcmToken
+        const { success, session } = await window.authAPI.getSession();
+        if (success && session?.user?.id) {
+            const { data: current } = await window.sb
+                .from('user_data')
+                .select('settings')
+                .eq('user_id', session.user.id)
+                .single();
+            const settings = current?.settings || {};
+            settings.fcmToken = token;
+            await window.sb
+                .from('user_data')
+                .update({ settings })
+                .eq('user_id', session.user.id);
+        }
+    } catch (e) {
+        console.error('Failed to save FCM token:', e);
+    }
+};
+
+window.handleInviteFromNative = async (token) => {
+    try {
+        showNotification('Подключение к GAME DEV…', 'info');
+        const { success, session } = await window.authAPI.getSession();
+        if (!success || !session?.user?.id) {
+            showNotification('Нет сессии', 'error');
+            return;
+        }
+        if (appState.role !== 'PLAYER') {
+            appState.role = 'PLAYER';
+            await saveToSupabase();
+        }
+        const res = await consumeInviteTokenAsPlayer(token);
+        if (res?.pairId && res?.adminId) {
+            appState.pairId = res.pairId;
+            appState.partnerId = res.adminId;
+            await saveToSupabase();
+            showNotification('Связка создана!', 'success');
+        } else {
+            showNotification('Не удалось подключиться по инвайту', 'error');
+        }
+    } catch (e) {
+        console.error('handleInviteFromNative error:', e);
+        showNotification('Ошибка инвайта: ' + (e?.message || 'unknown'), 'error');
+    }
+};
+
+async function sendPushToUser(userId, title, body) {
+    try {
+        // Get user's FCM token
+        const { data } = await window.sb
+            .from('user_data')
+            .select('settings')
+            .eq('user_id', userId)
+            .single();
+        const token = data?.settings?.fcmToken;
+        if (!token) {
+            console.warn('No FCM token for user', userId);
+            return;
+        }
+        // Call Supabase Function to send push
+        const { data: result, error } = await window.sb.functions.invoke('send-push-firebase', {
+            body: { token, title, body }
+        });
+        if (error) {
+            console.error('Push send error:', error);
+        } else {
+            console.log('Push sent:', result);
+        }
+    } catch (e) {
+        console.error('sendPushToUser error:', e);
+    }
+}
+
+async function showNotificationAndPush(message, type = 'info', targetUserId = null) {
+    // In-app notification
+    showNotification(message, type);
+    // Push notification (if targetUserId provided)
+    if (targetUserId) {
+        await sendPushToUser(targetUserId, 'DuoQuest RPG', message);
     }
 }
 
