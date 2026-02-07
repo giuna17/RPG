@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "727140781134",
+    "project_id": "rpg-79eab",
+    "storage_bucket": "rpg-79eab.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:727140781134:android:c9d31108cc2179c694c71f",
+        "android_client_info": {
+          "package_name": "com.giuna17.duoquestrpg"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDECC6Q2VWn-s703eixZXFScU3nSynpjTc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

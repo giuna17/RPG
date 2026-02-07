@@ -1,0 +1,19 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.giuna17.duoquestrpg.app-mergeDebugResources-35:/values-h550dp-port-v13/values-h550dp-port-v13.xml",
+            "map": [
+                {
+                    "source": "C:\\Users\\sp desktop\\.gradle\\caches\\transforms-3\\31dd46504d3c792ffc6d59d85e6b2f7d\\transformed\\material-1.11.0\\res\\values-h550dp-port-v13\\values-h550dp-port-v13.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endColumns": "64",
+                        "endOffsets": "115"
+                    }
+                }
+            ]
+        }
+    ]
+}
